@@ -1,6 +1,27 @@
 // Copyright (c) November 2026 Félix-Olivier Dumas. All rights reserved.
 // Licensed under the terms described in the LICENSE file
 
+module mux_2to1 (
+	input  logic d0_i,
+  	input  logic d1_i,
+  	input  logic sel_i,
+  	output logic y_o
+);
+  
+  always_comb begin
+    if (sel)
+  
+  
+  
+  
+endmodule
+
+
+
+
+
+
+
 module d_flip_flop (
 	input  logic en_i,
   	input  logic rst_n_i,
@@ -87,8 +108,8 @@ endmodule
 // donc je dois faire un wrapper autours de notre register_file générique
 
 module register_file #(
-    parameter int unsigned REG_WIDTH = 32,
-	parameter int unsigned NUM_REGS  = 32
+    parameter int unsigned REG_WIDTH,
+	parameter int unsigned NUM_REGS
 ) (
   	input  logic clk_i,
   
@@ -100,7 +121,7 @@ module register_file #(
 );
     
   	for (genvar i = 0; i < NUM_REGS; i++) begin : gen_regs
-      	registry#(REG_WIDTH) reg_u (
+      	registry#(REG_WIDTH) u_reg (
           	.clk_i(clk_i),
           	.rst_n_i(rst_n_i[i]),
           	.en_i(en_i[i]),
@@ -112,9 +133,35 @@ module register_file #(
 endmodule
 
 
+// genre rv32i_register_file
+
+// genre juste disable reg0
 
 
 
+localparam int unsigned RV32I_REGF_WIDTH = 32;
+localparam int unsigned RV32I_REGF_NUM = 32;
+
+module rv32i_register_file (
+	input  logic clk_i,
+  
+  	input  logic [NUM_REGS-1:0] rst_n_i,
+  
+  	input  logic [RV32I_REGF_NUM-1:0][RV32I_REGF_WIDTH-1:0] wr_data_i,
+  	output logic [RV32I_REGF_NUM-1:0][RV32I_REGF_WIDTH-1:0] rd_data_o
+);
+  
+  localparam logic [RV32I_REGF_NUM-1:0] INIT_EN_LP = {{(RV32I_REGF_NUM-1){1'b1}}, 1'b0};
+  
+  register_file#(RV32I_REGF_WIDTH, RV32I_REGF_NUM) u_underlying_regf (
+    	.clk_i(clk_i),
+    	.rst_n_i(rst_n_i),
+    	.en_i(INIT_EN_LP),
+    	.wr_data_i(wr_data_i),
+    	.rd_data_o(rd_data_o)
+  );
+  
+endmodule
 
 
 
