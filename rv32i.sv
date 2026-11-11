@@ -4,6 +4,7 @@
 
 
 
+
 // PC → Next-PC Logic (calculs + MUX) → PC
 // parce que le calcul nécessite l'addresse du pc
 
@@ -201,8 +202,106 @@ endmodule
     
     
     
-  
+    
+    
+    
+// ensuite, par dessus, on a un(s) modules
+// qui choisissent le flux en condition d'évènements
 
+/*
+ Priorité	Événement	Action
+   1	Reset	Initialiser le PC
+   2	Redirection valide	Charger la cible et invalider les mauvaises instructions
+   3	Stall	Conserver le PC
+   4	Aucun événement	Charger PC + 4
+*/
+    
+    
+module riscv_nc_pc_reg #(
+	parameter int unsigned XLEN
+) (
+	input  logic clk_i,
+  
+  	input  logic rst_n_i,
+    input  logic en_i,
+  
+  	input  logic [XLEN-1:0] next_pc_i,
+  	output logic [XLEN-1:0] cur_pc_o
+);
+    initial begin
+    	assert (XLEN == 32 || XLEN == 64)
+          	else $fatal(1, "Unsupported XLEN");
+    end
+  
+  	register #(
+    	.WIDTH(XLEN)
+  	) u_raw_storage (
+      	.clk_i(clk_i),
+      	.rst_n_i(rst_n_i),
+      	.en_i(en_i),
+      	.data_i(next_pc_i),
+      	.data_o(cur_pc_o)
+  	);
+  
+endmodule
+    
+    
+    
+module rv32i_pc_reg (
+  	input  logic clk_i,
+  
+  	input  logic rst_n_i,
+    input  logic en_i,
+  
+  	input  logic [31:0] next_pc_i,
+  	output logic [31:0] cur_pc_o
+);
+
+    riscv_nc_pc_reg #(
+    	.XLEN(32)
+    ) u_pc_reg (
+    	.clk_i(clk_i),
+      	.rst_n_i(rst_n_i),
+      	.en_i(en_i),
+      	.next_pc_i(next_pc_i),
+      	.cur_pc_o(cur_pc_o)
+    );
+  
+endmodule
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+  
+    
+// RV32I — Special instruction handling
+//
+// SLLI, SRLI, SRAI
+//   Decoder : Identify the shift operation and validate its encoding.
+//   Shifter : Use imm[4:0] as the shift amount (shamt).
+//
+// FENCE
+//   Decoder      : Identify FENCE and decode fm, pred, and succ.
+//   Memory logic : Enforce the required memory ordering.
+//
+// ECALL
+//   Decoder    : Identify ECALL.
+//   Trap logic : Raise an environment-call exception.
+//
+// EBREAK
+//   Decoder    : Identify EBREAK.
+//   Trap logic : Raise a breakpoint exception.
+//
+// ImmGen requires no modifications.
+    
     
     
 module riscv_nc_imm_gen #( 
