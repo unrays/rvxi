@@ -4,6 +4,39 @@
 
 
 
+// PC → Next-PC Logic (calculs + MUX) → PC
+// parce que le calcul nécessite l'addresse du pc
+
+// littéralement, on fais tous les path de calcul pour tous les cases et ensuite, on passe ca dans le 		multiplexer qui lui détermine quel path utiliser
+
+/*
+	Action          Next PC               Description
+  ---------------------------------------------------------
+  SEQUENTIAL      PC + 4                Normal execution
+  BRANCH          PC + offset / PC + 4  Conditional branch
+  JAL             PC + offset           Direct jump
+  JALR            (rs1 + imm) & ~1      Indirect jump
+  
+  TRAP            Trap vector           Exception / interrupt
+  TRAP_RETURN     Saved PC              Return from trap
+  RESET           Reset vector          Hardware reset
+  HOLD            PC                    Pipeline stall
+
+*/
+
+
+// DE PLUS, JE NE SUIS PAS CERTAIN SI REGISTRER EST VRAIMENT ASSEZ GRANULAIRE
+// EN THÉOEIR, REGISTER DEVRAIT INDEXER DES CASES DANS UNE PLAGE, ET NON ÊTRE LA PLAGE, A VOIR...
+
+
+/*****************************************************************************************************/
+
+// le imm est stocké un peu partout dans l'instruction
+// L'Immediate Generator (ImmGen) doit reconstruire la valeur en réorganisant les bits.
+
+// pt un sel generator ou qqch du genre idk
+
+
 
 
 module mux_2to1 (
@@ -27,7 +60,7 @@ endmodule
       // en gros, le 8:1 met sa value dans un 4:1(2:1(e0, e1), 2:1(e2, e3), 2:1(e4, e5), 2:1(e6, e7))
 
       
-      
+
 module mux_nto1 #(
     parameter int unsigned NB_IN,
     parameter int unsigned DATA_WIDTH
@@ -165,6 +198,130 @@ module rdwr_full_reg_policy (
   // etc...
   
 endmodule
+    
+    
+    
+  
+
+    
+    
+module riscv_nc_imm_gen #( 
+  	parameter int unsigned XLEN
+) (
+    input  logic [31:0] inst_i,
+  	input  logic [2:0] imm_src_i,
+
+    output logic [XLEN-1:0] imm_o
+);
+    initial begin
+      	assert (XLEN == 32 || XLEN == 64)
+          	else $fatal(1, "Unsupported XLEN");
+    end
+
+
+    logic [XLEN-1:0] imm_r_type, imm_i_type, imm_s_type, imm_b_type, imm_u_type, imm_j_type;
+  
+    assign imm_r_type = '0; 	   // imm[XLEN-1:0]
+
+    assign imm_i_type = {
+      	{(XLEN-12){inst_i[31]}},   // imm[XLEN-1:12]
+      	inst_i[31:20]	 		   // imm[11:0]
+    };
+
+    assign imm_s_type = {
+      	{(XLEN-12){inst_i[31]}},   // imm[XLEN-1:12]
+      	inst_i[31:25],     		   // imm[11:5]
+      	inst_i[11:7]       		   // imm[4:0]
+    };
+
+    assign imm_b_type = {
+      	{(XLEN-13){inst_i[31]}},   // imm[XLEN-1:13]
+      	inst_i[31],       		   // imm[12]
+      	inst_i[7],        		   // imm[11]
+      	inst_i[30:25],    		   // imm[10:5]
+      	inst_i[11:8],     		   // imm[4:1]
+        1'b0              		   // imm[0]
+    };
+
+    assign imm_u_type = {
+        {(XLEN - 32){inst_i[31]}}, // imm[XLEN-1:32]
+        inst_i[31:12],             // imm[31:12]
+        12'b0                      // imm[11:0]
+    };
+
+    assign imm_j_type = {
+      	{(XLEN-21){inst_i[31]}},   // imm[XLEN-1:21]
+      	inst_i[31],       		   // imm[20]
+      	inst_i[19:12],    		   // imm[19:12]
+      	inst_i[20],       		   // imm[11]
+      	inst_i[30:21],    		   // imm[10:1]
+        1'b0              		   // imm[0]
+    };
+
+  
+    logic [XLEN-1:0] imm_mux_bus [6]; 
+
+    assign imm_mux_bus = '{
+        imm_r_type, // imm_bus[0]
+        imm_i_type, // imm_bus[1]
+        imm_s_type, // imm_bus[2]
+        imm_b_type, // imm_bus[3]
+        imm_u_type, // imm_bus[4]
+        imm_j_type  // imm_bus[5]
+    };
+
+    mux_nto1 #(
+        .NB_IN(6),
+        .DATA_WIDTH(XLEN)
+    ) u_imm_mux (
+        .sel_i(imm_src_i),
+        .data_i(imm_mux_bus),
+        .data_o(imm_o)
+    );
+  
+endmodule
+
+    
+    
+module rv32i_imm_gen (
+    input  logic [31:0] inst_i,
+  	input  logic [2:0] imm_src_i,
+
+  	output logic [31:0] imm_o
+);
+  
+    riscv_nc_imm_gen #(
+      	.XLEN(32)
+    ) u_imm_gen (
+      	.inst_i(inst_i),
+      	.imm_src_i(imm_src_i),
+      	.imm_o(imm_o)
+    );
+  
+endmodule
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
 
 
