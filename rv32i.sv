@@ -5,6 +5,8 @@
 
 
 
+
+
 // PC → Next-PC Logic (calculs + MUX) → PC
 // parce que le calcul nécessite l'addresse du pc
 
@@ -491,11 +493,136 @@ module rv32i_register_file (
   
 endmodule
 
-
-
-
 // A LA FIN, REGISTER FILE QUI EST LES 32 REG DE NOTRE RV32I
+    
+    
+    
+/***********************************************************************************************/
+    
+    
+    // hazart_detection_unit
+    //	il se trouve dans le ID et il verif les addresses des registres pour détecter dépendance
+    //  si il en trouve une, il déclanche un stall -> ce qui fait 3 choses:
+    //														- on bloque le pc, il reste sur la même addresse
+    //														- on bloque l'étage du IF et du ID
+    //														- un mux force tous les signaux d'écriture de ce qui se trouve avant le ID/EX
+    //														  à 0 (une bubble) pour invalider le pipeline avant (faut quand même enovyer quelque chose dans ID/EX)
+    
+    // le forwarding (multiplexer de forwarding)
+    //	 mécanisme présent dans le EX qui permet d'éviter d'attendre qu'une valeur dont une instruction pécédente soit écrite dans le registre pour qu'une
+    //	 instruction courante dépendante puisse la lire. Le forwarding consiste a passer la valeur directement entre les deux comme un peu le store-to-load-forwarding.
+    
+    
+    // on a les pipeline registers qui sont les registres inter-étage comme par exemple IF/ID, ID/EX, EX/MEM et MEM/WB.
+    // ce sont des registres entiers, pas des entrées dans le register file.
+    // ce register ne contient qu'une seule entrée, de la taille du packed struct, et sert a gerer les stall (bloquer avec en i guess), flush (mettre bit valid 0)
+    
+    
+    
+// exemple de struct packed
+    
+typedef struct packed {
+	logic        valid; // bubble par exemple serait 0
+    logic [7:0]  sensor_id;
+    logic [15:0] measurement;
+} sensor_packet_t;
 
+sensor_packet_t packet_d;
+sensor_packet_t packet_q;
+
+    
+    
+    
+    
+typedef struct packed {
+    logic 		 valid;
+  	logic [31:0] pc;
+  	logic [31:0] instr;
+} if_id_t; // 65 bits
+
+if_id_t if_id_d; // valeurs PRODUITES par le fetch
+if_id_t if_id_q; // valeurs que RECOIT le decode
+    
+       
+// register #(.REG_WIDTH($bits(if_id_t)))... exemple de pipeline register pour le IF/ID 
+    
+// il serait pertinent de faire un module spécifique pour IF/ID par exemple
+    
+    
+    
+typedef struct packed {
+    
+} id_ex_t;
+    
+    
+typedef struct packed {
+    
+} ex_mem_t;
+    
+    
+typedef struct packed {
+    
+} mem_wb_t;
+    
+    
+    
+    
+module riscv_core (
+  // io
+);
+  
+  
+  
+  
+  
+  
+  
+  
+
+endmodule
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+/***********************************************************************************************/
+
+ 
 
 
 module tb_d_flip_flop;
