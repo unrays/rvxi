@@ -522,20 +522,55 @@ endmodule
 // exemple de struct packed
     
 typedef struct packed {
-	logic        valid; // bubble par exemple serait 0
+	logic        valid;
     logic [7:0]  sensor_id;
     logic [15:0] measurement;
 } sensor_packet_t;
 
 sensor_packet_t packet_d;
 sensor_packet_t packet_q;
+    
+    
+    
+    
+typedef enum logic [6:0] {
+    OP_LOAD   = 7'b0000011,
+    OP_I_ALU  = 7'b0010011,
+    OP_AUIPC  = 7'b0010111,
+    OP_STORE  = 7'b0100011,
+    OP_R_TYPE = 7'b0110011,
+    OP_LUI    = 7'b0110111,
+    OP_BRANCH = 7'b1100011,
+    OP_JALR   = 7'b1100111,
+    OP_JAL    = 7'b1101111
+} opcode_e;
+    
+    
+    
+    typedef struct packed {
+      logic [6:0] funct7; // [31:25]
+      logic [4:0] rs2;	  // [24:20]
+      logic [4:0] rs1;	  // [19:15]
+      logic [2:0] funct3; // [14:12]
+      logic [4:0] rd;	  // [11:7]
+      logic [6:0] opcode; // [6:0]
+    } inst_r_t;
+    
+    
+    typedef struct packed {
+      logic [11:0] imm;    // [31:20]
+      logic [4:0]  rs1;    // [19:15]
+      logic [2:0]  funct3; // [14:12]
+      logic [4:0]  rd; 	   // [11:7]
+      logic [6:0]  opcode; // [6:0]
+    } inst_i_t;
 
     
     
     
     
 typedef struct packed {
-    logic 		 valid;
+    logic 		 valid; // bubble par exemple serait 0
   	logic [31:0] pc;
   	logic [31:0] instr;
 } if_id_t; // 65 bits
