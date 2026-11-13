@@ -304,6 +304,7 @@ endmodule
 //
 // ImmGen requires no modifications.
     
+
     
     
 module riscv_nc_imm_gen #( 
@@ -533,17 +534,21 @@ sensor_packet_t packet_q;
     
     
     
+
 typedef enum logic [6:0] {
-    OP_LOAD   = 7'b0000011,
-    OP_I_ALU  = 7'b0010011,
-    OP_AUIPC  = 7'b0010111,
-    OP_STORE  = 7'b0100011,
-    OP_R_TYPE = 7'b0110011,
-    OP_LUI    = 7'b0110111,
-    OP_BRANCH = 7'b1100011,
-    OP_JALR   = 7'b1100111,
-    OP_JAL    = 7'b1101111
+    OP_LOAD     = 7'b0000011,
+    OP_MISC_MEM = 7'b0001111,
+    OP_I_ALU    = 7'b0010011,
+    OP_AUIPC    = 7'b0010111,
+    OP_STORE    = 7'b0100011,
+    OP_R_TYPE   = 7'b0110011,
+    OP_LUI      = 7'b0110111,
+    OP_BRANCH   = 7'b1100011,
+    OP_JALR     = 7'b1100111,
+    OP_JAL      = 7'b1101111,
+    OP_SYSTEM   = 7'b1110011
 } opcode_e;
+
     
     
     
@@ -564,6 +569,20 @@ typedef enum logic [6:0] {
       logic [4:0]  rd; 	   // [11:7]
       logic [6:0]  opcode; // [6:0]
     } inst_i_t;
+    
+    
+    typedef struct packed {
+      logic [6:0] imm_11_5;
+    } inst_s_t;
+    
+    
+    
+    typedef union packed {
+      logic [31:0] raw;
+      inst_r_t	   r;
+      inst_i_t	   i;
+      
+    } rv32_inst_u;
 
     
     
@@ -598,6 +617,69 @@ typedef struct packed {
 typedef struct packed {
     
 } mem_wb_t;
+    
+    
+
+module nom_pour_le_decoder (
+	input logic [31:0] instr_i
+);
+  
+  logic opcode;
+  assign opcode = instr_i[6:0];
+  
+  
+  // version basic hardcoded
+  
+  logic is_r_t, is_i_t, is_s_i, is_b_i, is_u_t, is_j_t;
+  
+  assign is_r_t = ~|(opcode ^ opcode_e::OP_R_TYPE);
+  
+  assign is_i_t = ~|(opcode ^ opcode_e::OP_LOAD)	 ||
+    			  ~|(opcode ^ opcode_e::OP_MISC_MEM) ||
+   				  ~|(opcode ^ opcode_e::OP_I_ALU)    ||
+    			  ~|(opcode ^ opcode_e::OP_JALR)  	 ||
+    			  ~|(opcode ^ opcode_e::OP_SYSTEM);
+  
+  assign is_s_i = ~|(opcode ^ opcode_e::OP_STORE);
+  
+  assign is_b_i = ~|(opcode ^ opcode_e::OP_BRANCH);
+  
+  assign is_u_i = ~|(opcode ^ opcode_e::OP_AUIPC) ||
+    			  ~|(opcode ^ opcode_e::OP_LUI);
+  
+  assign is_j_t = ~|(opcode ^ opcode_e::OP_JAL);
+  
+  
+  // one hot to binary convertor, faut au faire un module.
+  
+  logic [5:0] format_onehot;
+  logic [2:0] format_index;
+
+  assign format_onehot = {
+      is_j_t,
+      is_u_i,
+      is_b_i,
+      is_s_i,
+      is_i_t,
+      is_r_t
+  };
+  
+  assign format_index = {
+      format_onehot[5] | format_onehot[4],
+      format_onehot[3] | format_onehot[2],
+  	  format_onehot[5] | format_onehot[3] | format_onehot[1]
+  };
+  
+  
+  // ensuite, on peut mettre le index dans le mux pour sélectionner la bonne sortie du decodage,
+  //	sert aussi a savoir quoi encoyer dans les champs respectifs a: rs1, b: ALUSrc (0 ou 1) et c: rs2 COMME ENTRÉE EX
+  
+      
+     
+endmodule
+    
+    
+    
     
     
     
