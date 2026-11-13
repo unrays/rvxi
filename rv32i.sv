@@ -1,7 +1,7 @@
 // Copyright (c) November 2026 Félix-Olivier Dumas. All rights reserved.
 // Licensed under the terms described in the LICENSE file
 
-
+`default_nettype none
 
 
 
@@ -552,37 +552,76 @@ typedef enum logic [6:0] {
     
     
     
-    typedef struct packed {
+
+  typedef struct packed { // register type
       logic [6:0] funct7; // [31:25]
-      logic [4:0] rs2;	  // [24:20]
-      logic [4:0] rs1;	  // [19:15]
+      logic [4:0] rs2;    // [24:20]
+      logic [4:0] rs1;    // [19:15]
       logic [2:0] funct3; // [14:12]
-      logic [4:0] rd;	  // [11:7]
+      logic [4:0] rd;     // [11:7]
       logic [6:0] opcode; // [6:0]
-    } inst_r_t;
-    
-    
-    typedef struct packed {
-      logic [11:0] imm;    // [31:20]
-      logic [4:0]  rs1;    // [19:15]
-      logic [2:0]  funct3; // [14:12]
-      logic [4:0]  rd; 	   // [11:7]
+  } inst_r_t;
+
+
+  typedef struct packed {   // immediate type
+      logic [11:0] imm;     // [31:20]
+      logic [4:0]  rs1;     // [19:15]
+      logic [2:0]  funct3;  // [14:12]
+      logic [4:0]  rd;      // [11:7]
+      logic [6:0]  opcode;  // [6:0]
+  } inst_i_t;
+
+
+  typedef struct packed {   // store type
+      logic [6:0] imm_11_5; // [31:25]
+      logic [4:0] rs2;      // [24:20]
+      logic [4:0] rs1;      // [19:15]
+      logic [2:0] funct3;   // [14:12]
+      logic [4:0] imm_4_0;  // [11:7]
+      logic [6:0] opcode;   // [6:0]
+  } inst_s_t;
+
+
+  typedef struct packed {   // branch type
+      logic [0:0] imm_12;   // [31]
+      logic [5:0] imm_10_5; // [30:25]
+      logic [4:0] rs2;      // [24:20]
+      logic [4:0] rs1;      // [19:15]
+      logic [2:0] funct3;   // [14:12]
+      logic [3:0] imm_4_1;  // [11:8]
+      logic [0:0] imm_11;   // [7]
+      logic [6:0] opcode;   // [6:0]
+  } inst_b_t;
+
+
+  typedef struct packed {  // upper immediate type
+      logic [19:0] imm;    // [31:12]
+      logic [4:0]  rd;     // [11:7]
       logic [6:0]  opcode; // [6:0]
-    } inst_i_t;
+  } inst_u_t;
+
+
+  typedef struct packed {    // jump type
+      logic [0:0] imm_20;    // [31]
+      logic [9:0] imm_10_1;  // [30:21]
+      logic [0:0] imm_11;    // [20]
+      logic [7:0] imm_19_12; // [19:12]
+      logic [4:0] rd;        // [11:7]
+      logic [6:0] opcode;    // [6:0]
+  } inst_j_t;
+
     
     
-    typedef struct packed {
-      logic [6:0] imm_11_5;
-    } inst_s_t;
     
-    
-    
-    typedef union packed {
+    typedef union packed { // 32-bit instruction packed union
       logic [31:0] raw;
       inst_r_t	   r;
       inst_i_t	   i;
-      
-    } rv32_inst_u;
+      inst_s_t	   s;
+      inst_b_t	   b;
+      inst_u_t 	   u;
+      inst_j_t	   j;
+    } rv32_instr_union_t;
 
     
     
@@ -619,18 +658,32 @@ typedef struct packed {
 } mem_wb_t;
     
     
+    
+    
+    
+    
 
 module nom_pour_le_decoder (
-	input logic [31:0] instr_i
+  	input  logic [31:0] instr_i,
+  	output rv32_instr_union_t instr_o
 );
+  initial begin
+    if ($bits(instr_union_t) != 32)
+        $fatal(1, "Invalid instruction union size");
+  end
+  
+  
+  
   
   logic opcode;
   assign opcode = instr_i[6:0];
   
   
-  // version basic hardcoded
   
-  logic is_r_t, is_i_t, is_s_i, is_b_i, is_u_t, is_j_t;
+  
+  // version basic hardcoded, peut etre eliminer directement lenum opcode
+  
+  logic is_r_t, is_i_t, is_s_t, is_b_t, is_u_t, is_j_t;
   
   assign is_r_t = ~|(opcode ^ opcode_e::OP_R_TYPE);
   
@@ -640,11 +693,11 @@ module nom_pour_le_decoder (
     			  ~|(opcode ^ opcode_e::OP_JALR)  	 ||
     			  ~|(opcode ^ opcode_e::OP_SYSTEM);
   
-  assign is_s_i = ~|(opcode ^ opcode_e::OP_STORE);
+  assign is_s_t = ~|(opcode ^ opcode_e::OP_STORE);
   
-  assign is_b_i = ~|(opcode ^ opcode_e::OP_BRANCH);
+  assign is_b_t = ~|(opcode ^ opcode_e::OP_BRANCH);
   
-  assign is_u_i = ~|(opcode ^ opcode_e::OP_AUIPC) ||
+  assign is_u_t = ~|(opcode ^ opcode_e::OP_AUIPC) ||
     			  ~|(opcode ^ opcode_e::OP_LUI);
   
   assign is_j_t = ~|(opcode ^ opcode_e::OP_JAL);
@@ -652,10 +705,12 @@ module nom_pour_le_decoder (
   
   // one hot to binary convertor, faut au faire un module.
   
-  logic [5:0] format_onehot;
-  logic [2:0] format_index;
+  
+  
+  logic [5:0] fmt_oh;  // one hot format
+  logic [2:0] fmt_idx; // to binary index 
 
-  assign format_onehot = {
+  assign fmt_oh = {
       is_j_t,
       is_u_i,
       is_b_i,
@@ -664,15 +719,191 @@ module nom_pour_le_decoder (
       is_r_t
   };
   
-  assign format_index = {
-      format_onehot[5] | format_onehot[4],
-      format_onehot[3] | format_onehot[2],
-  	  format_onehot[5] | format_onehot[3] | format_onehot[1]
+  always_ff @(posedge clk_i) begin
+    if (instr_valid_i) begin
+        assert ($onehot(fmt_oh))
+            else $fatal(1, "Invalid instruction format");
+    end
+  end
+
+  instr_o = instr_i;
+  
+  
+  
+  
+  // probablement ici qu'on call le convertor, jsp en vrai
+  
+  assign fmt_idx = {
+      fmt_oh[5] | fmt_oh[4],
+      fmt_oh[3] | fmt_oh[2],
+  	  fmt_oh[5] | fmt_oh[3] | fmt_oh[1]
   };
   
   
   // ensuite, on peut mettre le index dans le mux pour sélectionner la bonne sortie du decodage,
   //	sert aussi a savoir quoi encoyer dans les champs respectifs a: rs1, b: ALUSrc (0 ou 1) et c: rs2 COMME ENTRÉE EX
+  
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+   
+  
+  // decoupage de l'instruction en ses différents potentiels types
+  
+  
+  
+  
+  
+  
+  
+  /*
+  inst_r_t dec_inst_r;
+  assign dec_inst_r = {
+      instr_i[31:25],
+      instr_i[24:20],
+      instr_i[19:15],
+      instr_i[14:12],
+      instr_i[11:7],
+      instr_i[6:0]
+  };
+
+  inst_i_t dec_inst_i;
+  assign dec_inst_i = {
+      instr_i[31:20],
+      instr_i[19:15],
+      instr_i[14:12],
+      instr_i[11:7],
+      instr_i[6:0]
+  };
+
+  inst_s_t dec_inst_s;
+  assign dec_inst_s = {
+      instr_i[31:25],
+      instr_i[24:20],
+      instr_i[19:15],
+      instr_i[14:12],
+      instr_i[11:7],
+      instr_i[6:0]
+  };
+
+  inst_b_t dec_inst_b;
+  assign dec_inst_b = {
+      instr_i[31],
+      instr_i[30:25],
+      instr_i[24:20],
+      instr_i[19:15],
+      instr_i[14:12],
+      instr_i[11:8],
+      instr_i[7],
+      instr_i[6:0]
+  };
+
+  inst_u_t dec_inst_u;
+  assign dec_inst_u = {
+      instr_i[31:12],
+      instr_i[11:7],
+      instr_i[6:0]
+  };
+
+  inst_j_t dec_inst_j;
+  assign dec_inst_j = {
+      instr_i[31],
+      instr_i[30:21],
+      instr_i[20],
+      instr_i[19:12],
+      instr_i[11:7],
+      instr_i[6:0]
+  };
+  
+  
+  
+  // sélection du bon décodage en condition du format index 3-bit généré depuis la logique plus haut
+  
+  
+  
+  
+
+  logic [31:0] imm_mux_bus [6]; // [XLEN-1:0] mais pour l'instant, c'est hardcodé 32-bit
+  
+  assign imm_mux_bus = '{
+  	dec_inst_r, // imm_bus[0]
+  	dec_inst_i, // imm_bus[1]
+  	dec_inst_s, // imm_bus[2]
+  	dec_inst_b, // imm_bus[3]
+  	dec_inst_u, // imm_bus[4]
+  	dec_inst_j  // imm_bus[5]
+  };
+  
+  mux_nto1 #(
+    .NB_IN(6),
+    .DATA_WIDTH(32) // hardcodé 32-bit pour l'instant
+  ) (
+    .sel_i(fmt_idx),
+    .data_i(imm_mux_bus)
+  );
+  
+  */
+  
+  
+  
+  
+  
+  
+  
+  /*
+    logic [XLEN-1:0] imm_mux_bus [6]; 
+
+    assign imm_mux_bus = '{
+        imm_r_type, // imm_bus[0]
+        imm_i_type, // imm_bus[1]
+        imm_s_type, // imm_bus[2]
+        imm_b_type, // imm_bus[3]
+        imm_u_type, // imm_bus[4]
+        imm_j_type  // imm_bus[5]
+    };
+  */
+  
+  /*
+ mux_nto1 #(
+            .NB_IN(UL_SIZE_LP),
+            .DATA_WIDTH(DATA_WIDTH)
+        ) u_underlying_mux (
+            .sel_i(sel_i[SEL_WIDTH_LP-1:1]),
+            .data_i(stage_res_w),
+            .data_o(data_o)
+        );
+  */
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  /*
+  l      inst_r_t	   r;
+      inst_i_t	   i;
+      inst_s_t	   s;
+      inst_b_t	   b;
+      inst_u_t 	   u;
+      inst_j_t	   j;
+  */
+  
+  
   
       
      
