@@ -522,6 +522,8 @@ endmodule
     
 // exemple de struct packed
     
+    /*
+    
 typedef struct packed {
 	logic        valid;
     logic [7:0]  sensor_id;
@@ -550,7 +552,7 @@ typedef enum logic [6:0] {
 } opcode_e;
 
     
-    
+    // PAS CERTAIN QUE CES STRUCT SERVENT FINALEMENT
     
 
   typedef struct packed { // register type
@@ -636,16 +638,36 @@ typedef struct packed {
 if_id_t if_id_d; // valeurs PRODUITES par le fetch
 if_id_t if_id_q; // valeurs que RECOIT le decode
     
+    
+
+    
+typedef struct packed { // ajouter le pc potentiellement
+    logic [31:0] rs1_data;
+    logic [31:0] rs2_data;
+    logic [31:0] imm;
+    logic [0:0]  alu_src;
+	logic [0:0] alu_control; // faut set la taille, soit c'est le sel ou une valueur 7-bit de l'enum en haut
+} id_ex_t;
+    
+    
+     
+  
+   /*
+   rs1_data	Premier opérande pour les calculs et comparaisons
+  rs2_data	Deuxième opérande, comparaison ou donnée à stocker
+  imm	Valeur immédiate reconstruite par ID
+  ALUSrc	Sélectionne rs2_data ou imm pour l'entrée B de l'ALU
+  ALUControl	Indique quelle opération l'ALU doit effectuer
+   
+   */
+  
+    
        
 // register #(.REG_WIDTH($bits(if_id_t)))... exemple de pipeline register pour le IF/ID 
     
 // il serait pertinent de faire un module spécifique pour IF/ID par exemple
     
-    
-    
-typedef struct packed {
-    
-} id_ex_t;
+    /*
     
     
 typedef struct packed {
@@ -660,17 +682,39 @@ typedef struct packed {
     
     
     
+        
+    
+    
+    
     
     
 
+module nom_pour_le_decoder2 (
+    input if_id_t if_id_i,
+  	output id_ex_t id_ex_o
+  	output rv32_instr_union_t instr_o
+);
+  
+endmodule
+    
+    
+    
+    
+    
+    
+    
+// L'IDÉE ÉTAIT BONNE MAIS C'EST PAS CE QU'IL FAUT FAIRE, ON RECOMMENCE EN HAUT.
 module nom_pour_le_decoder (
-  	input  logic [31:0] instr_i,
+    input if_id_t if_id_i,
+  	output id_ex_t id_ex_o
   	output rv32_instr_union_t instr_o
 );
   initial begin
     if ($bits(instr_union_t) != 32)
         $fatal(1, "Invalid instruction union size");
   end
+  
+  // ICI IL FAUT GÉRER SI C'EST UNE BUBBLE AVEC (if_id_i.valid == 0)
   
   
   
@@ -743,11 +787,24 @@ module nom_pour_le_decoder (
   // ensuite, on peut mettre le index dans le mux pour sélectionner la bonne sortie du decodage,
   //	sert aussi a savoir quoi encoyer dans les champs respectifs a: rs1, b: ALUSrc (0 ou 1) et c: rs2 COMME ENTRÉE EX
   
+  
+  
+  
+  logic rs1
+  
 
   
   
+   /*
+   rs1_data	Premier opérande pour les calculs et comparaisons
+  rs2_data	Deuxième opérande, comparaison ou donnée à stocker
+  imm	Valeur immédiate reconstruite par ID
+  ALUSrc	Sélectionne rs2_data ou imm pour l'entrée B de l'ALU
+  ALUControl	Indique quelle opération l'ALU doit effectuer
+   
+   */
   
-  
+  // potentiellement passer le pc pour pouvoir le modifier a l'intérieur de l'étage EX
   
   
   
@@ -901,13 +958,129 @@ module nom_pour_le_decoder (
       inst_b_t	   b;
       inst_u_t 	   u;
       inst_j_t	   j;
-  */
   
   
   
       
      
 endmodule
+    
+ */
+    
+    
+    // BON DONC ON RECOMMENCE ICI AVEC LE BON MODÈLE. C'EST JAMAIS PERDU, ON POURRA RÉUTILISER DES MORCEAUX DU CODE EN HAUT.
+    // MODÈLE D'INTERNET, NOTE POUR DEMAIN: COMPRENDS LE AVANT DE L'UTILISER, C'EST LE MEILLEUR A FAIRE.
+    
+    
+/***************************************************************************************************/
+    
+    
+typedef enum logic [1:0] {
+    WB_ALU = 2'b00,
+    WB_MEM = 2'b01,
+    WB_PC4 = 2'b10
+} wb_sel_e;
+
+    
+/***/
+
+
+typedef struct packed { // if - id
+    logic        valid;
+    logic [31:0] pc;
+    logic [31:0] instr;
+} if_id_t; // 65 bits
+
+if_id_t if_id_d;
+if_id_t if_id_q;
+
+
+/***/
+
+    
+typedef struct packed { // id - ex
+    logic        valid;
+
+    logic [31:0] pc;
+    logic [31:0] instr;
+
+    // Register file
+    logic [4:0]  rs1;
+    logic [4:0]  rs2;
+    logic [4:0]  rd;
+
+    logic [31:0] rs1_data;
+    logic [31:0] rs2_data;
+
+    // Immediate
+    logic [31:0] imm;
+
+    // ALU control
+    logic        alu_src;
+    logic [3:0]  alu_control;
+
+} id_ex_t;
+
+id_ex_t id_ex_d;
+id_ex_t id_ex_q;
+
+
+/***/
+    
+
+typedef struct packed { // ex - mem
+    logic        valid;
+
+    logic [31:0] pc;
+    logic [31:0] instr;
+
+    // Execution results
+    logic [31:0] alu_result;
+    logic [31:0] store_data;
+    logic [31:0] pc_plus4;
+
+    // Destination register
+    logic [4:0]  rd;
+
+    // Memory control
+    logic        mem_read;
+    logic        mem_write;
+    logic [2:0]  mem_funct3;
+
+    // Writeback control
+    logic        reg_write;
+    wb_sel_e     wb_sel;
+
+} ex_mem_t;
+
+ex_mem_t ex_mem_d;
+ex_mem_t ex_mem_q;
+
+    
+/***/
+    
+
+typedef struct packed { // mem-wb
+    logic        valid;
+
+    logic [31:0] pc;
+    logic [31:0] instr;
+
+    // Final writeback data
+    logic [31:0] wb_data;
+
+    // Destination register
+    logic [4:0]  rd;
+
+    // Writeback enable
+    logic        reg_write;
+
+} mem_wb_t;
+
+mem_wb_t mem_wb_d;
+mem_wb_t mem_wb_q;
+
+    
     
     
     
@@ -926,11 +1099,15 @@ module riscv_core (
   
   
   
+  
+  
+  
 
 endmodule
     
     
     
+/***************************************************************************************************/
     
     
     
