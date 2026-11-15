@@ -383,11 +383,11 @@ module riscv_nc_imm_gen #(
   
 endmodule
 
-    
+    // en faite on dirait que c'est le immgen qui devrait  calculer le sel
     
 module rv32i_imm_gen (
     input  logic [31:0] inst_i,
-  	input  logic [2:0] imm_src_i,
+  	input  logic [2:0] imm_src_i, // un peu sus
 
   	output logic [31:0] imm_o
 );
@@ -975,112 +975,231 @@ endmodule
 /***************************************************************************************************/
     
     
-typedef enum logic [1:0] {
-    WB_ALU = 2'b00,
-    WB_MEM = 2'b01,
-    WB_PC4 = 2'b10
-} wb_sel_e;
+package rv32_pipeline_pkg;
+
+    // CONTROL TYPES
+
+    typedef enum logic {
+        ALU_A_RS1 = 1'b0,
+        ALU_A_PC  = 1'b1
+    } alu_a_sel_e;
+
+    typedef enum logic {
+        ALU_B_RS2 = 1'b0,
+        ALU_B_IMM = 1'b1
+    } alu_b_sel_e;
+    
+    
+    typedef enum logic [6:0] {
+        OP_LOAD     = 7'b0000011,
+        OP_MISC_MEM = 7'b0001111,
+        OP_I_ALU    = 7'b0010011,
+        OP_AUIPC    = 7'b0010111,
+        OP_STORE    = 7'b0100011,
+        OP_R_TYPE   = 7'b0110011,
+        OP_LUI      = 7'b0110111,
+        OP_BRANCH   = 7'b1100011,
+        OP_JALR     = 7'b1100111,
+        OP_JAL      = 7'b1101111,
+        OP_SYSTEM   = 7'b1110011
+    } opcode_e;
+
+
+    typedef enum logic [3:0] {
+        ALU_ADD    = 4'd0,
+        ALU_SUB    = 4'd1,
+        ALU_AND    = 4'd2,
+        ALU_OR     = 4'd3,
+        ALU_XOR    = 4'd4,
+        ALU_SLL    = 4'd5,
+        ALU_SRL    = 4'd6,
+        ALU_SRA    = 4'd7,
+        ALU_SLT    = 4'd8,
+        ALU_SLTU   = 4'd9,
+        ALU_PASS_B = 4'd10
+    } alu_op_e;
+
+    typedef enum logic [3:0] {
+        BR_NONE = 4'd0,
+        BR_EQ   = 4'd1,
+        BR_NE   = 4'd2,
+        BR_LT   = 4'd3,
+        BR_GE   = 4'd4,
+        BR_LTU  = 4'd5,
+        BR_GEU  = 4'd6,
+        BR_JAL  = 4'd7,
+        BR_JALR = 4'd8
+    } branch_e;
+
+    typedef enum logic [1:0] {
+        MEM_NONE  = 2'd0,
+        MEM_LOAD  = 2'd1,
+        MEM_STORE = 2'd2
+    } mem_op_e;
+
+    typedef enum logic [1:0] {
+        WB_ALU = 2'd0,
+        WB_MEM = 2'd1,
+        WB_PC4 = 2'd2
+    } wb_sel_e;
+
 
     
-/***/
-
-
-typedef struct packed { // if - id
-    logic        valid;
-    logic [31:0] pc;
-    logic [31:0] instr;
-} if_id_t; // 65 bits
-
-if_id_t if_id_d;
-if_id_t if_id_q;
-
-
-/***/
-
     
-typedef struct packed { // id - ex
-    logic        valid;
-
-    logic [31:0] pc;
-    logic [31:0] instr;
-
-    // Register file
-    logic [4:0]  rs1;
-    logic [4:0]  rs2;
-    logic [4:0]  rd;
-
-    logic [31:0] rs1_data;
-    logic [31:0] rs2_data;
-
-    // Immediate
-    logic [31:0] imm;
-
-    // ALU control
-    logic        alu_src;
-    logic [3:0]  alu_control;
-
-} id_ex_t;
-
-id_ex_t id_ex_d;
-id_ex_t id_ex_q;
-
-
-/***/
     
+    // IF -> ID
 
-typedef struct packed { // ex - mem
-    logic        valid;
+    typedef struct packed {
+        logic        valid;
+        logic [31:0] pc;
+        logic [31:0] instr;
+    } if_id_t;
 
-    logic [31:0] pc;
-    logic [31:0] instr;
 
-    // Execution results
-    logic [31:0] alu_result;
-    logic [31:0] store_data;
-    logic [31:0] pc_plus4;
+    // ID -> EX
 
-    // Destination register
-    logic [4:0]  rd;
+    typedef struct packed {
+        logic        valid;
 
-    // Memory control
-    logic        mem_read;
-    logic        mem_write;
-    logic [2:0]  mem_funct3;
+        logic [31:0] pc;
+        logic [31:0] instr;
 
-    // Writeback control
-    logic        reg_write;
-    wb_sel_e     wb_sel;
+        logic [4:0]  rs1;
+        logic [4:0]  rs2;
+        logic [4:0]  rd;
 
-} ex_mem_t;
+        logic        uses_rs1;
+        logic        uses_rs2;
 
-ex_mem_t ex_mem_d;
-ex_mem_t ex_mem_q;
+        logic [31:0] rs1_data;
+        logic [31:0] rs2_data;
+        logic [31:0] imm;
 
+        alu_a_sel_e  alu_a_sel;
+        alu_b_sel_e  alu_b_sel;
+        alu_op_e     alu_op;
+
+        branch_e     branch;
+
+        mem_op_e     mem_op;
+        logic [2:0]  mem_funct3;
+
+        logic        reg_write;
+        wb_sel_e     wb_sel;
+    } id_ex_t;
+
+
+    // EX -> MEM
+
+    typedef struct packed {
+        logic        valid;
+
+        logic [31:0] pc;
+        logic [31:0] instr;
+
+        logic [31:0] alu_result;
+        logic [31:0] store_data;
+        logic [31:0] pc_plus4;
+
+        logic [4:0]  rd;
+
+        mem_op_e     mem_op;
+        logic [2:0]  mem_funct3;
+
+        logic        reg_write;
+        wb_sel_e     wb_sel;
+    } ex_mem_t;
+
+
+    // MEM -> WB
+
+    typedef struct packed {
+        logic        valid;
+
+        logic [31:0] pc;
+        logic [31:0] instr;
+
+        logic [31:0] wb_data;
+        logic [4:0]  rd;
+
+        logic        reg_write;
+    } mem_wb_t;
+
+endpackage
+
+/*************************************************/
     
-/***/
     
-
-typedef struct packed { // mem-wb
-    logic        valid;
-
-    logic [31:0] pc;
-    logic [31:0] instr;
-
-    // Final writeback data
-    logic [31:0] wb_data;
-
-    // Destination register
-    logic [4:0]  rd;
-
-    // Writeback enable
-    logic        reg_write;
-
-} mem_wb_t;
-
-mem_wb_t mem_wb_d;
-mem_wb_t mem_wb_q;
-
     
+    
+ 
+module riscv_id (
+    input  if_id_t if_id_i,
+	output id_ex_t id_ex_o
+);
+  
+  opcode_e instr_op_code;
+  assign instr_op_code = if_id_i.instr[6:0];
+  
+  
+  // mettre la logique de précalcul des imm ici, mais pas dans always_comb
+  
+  logic [31:0] imm_i;
+  logic [31:0] imm_s;
+  logic [31:0] imm_b;
+  logic [31:0] imm_u;
+  logic [31:0] imm_j;
+  
+  
+  // genre faire un module qui permet de savoir quel
+  
+  
+	always_comb begin
+  	
+    	case (instr_op_code)
+        	opcode_e::OP_LOAD: begin // c'est pour le format Immediate, pas juste LOAD
+                         
+              id_ex_o.rs1 = if_id_i.instr[19:15];
+              id_ex_o.rs2 = '0;
+              
+              id_ex_o.rd = if_id_i.instr[11:7];
+
+              id_ex_o.uses_rs1 = '1;
+              id_ex_o.uses_rs2 = '0;
+              
+              // aller chercher rs1 et rs2 data dans le register file
+              
+              // assigner le imm
+              
+              // alu_sel_a et alu_sel_b
+              
+              id_ex_o.alu_op = alu_op_e::MEM_LOAD; // il va falloir séparer les sous instructions des formats
+              
+              // branch idk
+              
+              id_ex_o.mem_op = mem_op_e::MEM_NONE;
+              id_ex_o.mem_funct3 = if_id_i.instr[14:12];
+              
+              // reg write?
+              
+              // wb_sel? 
+            
+            end
+          
+          
+        	2'b01: y = b;
+        	2'b10: y = c;
+        	2'b11: y = d;
+        	default: y = '0;
+        endcase
+
+    end
+  
+      
+  
+  
+  
+endmodule
     
     
     
@@ -1094,7 +1213,7 @@ module riscv_core (
   
   
   
-  
+  // sur le front montant du clock, on achemine le pipeline d'un unité (sauf stall etc..) 
   
   
   
