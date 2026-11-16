@@ -1157,7 +1157,9 @@ module riscv_id (
 	always_comb begin
   	
     	case (instr_op_code)
-        	opcode_e::OP_LOAD: begin // c'est pour le format Immediate, pas juste LOAD
+        	opcode_e::OP_LOAD: begin
+              
+              // valid, pc et instr
                          
               id_ex_o.rs1 = if_id_i.instr[19:15];
               id_ex_o.rs2 = '0;
@@ -1173,18 +1175,39 @@ module riscv_id (
               
               // alu_sel_a et alu_sel_b
               
-              id_ex_o.alu_op = alu_op_e::MEM_LOAD; // il va falloir séparer les sous instructions des formats
+              id_ex_o.alu_op = alu_op_e::ALU_PASS_B;
+              id_ex_o.branch = branch_e::BR_NONE;
               
-              // branch idk
-              
-              id_ex_o.mem_op = mem_op_e::MEM_NONE;
+              id_ex_o.mem_op = mem_op_e::MEM_LOAD;
               id_ex_o.mem_funct3 = if_id_i.instr[14:12];
               
-              // reg write?
-              
-              // wb_sel? 
+              id_ex_o.reg_write = '1;
+              id_ex_o.wb_sel = wb_sel_e::WB_MEMè
             
             end
+          
+          	  opcode_e::OP_STORE begin
+            
+              id_ex_o.rs1 = if_id_i.instr[19:15];
+              id_ex_o.rs2 = if_id_i.instr[24:20];
+              
+              id_ex_o.rd = '0;
+              
+              id_ex_o.uses_rs1 = '1;
+              id_ex_o.uses_rs2 = '1;
+              
+              id_ex_o.alu_op = alu_op_e::ALU_PASS_B;
+              id_ex_o.branch = branch_e::BR_NONE;
+
+              
+              id_ex_o.mem_op = mem_op_e::MEM_STORE;
+              id_ex_o.mem_funct3 = if_id_i.instr[14:12];
+              
+              id_ex_o.reg_write = '0;
+              id_ex_o.wb_sel = wb_sel_e::WB_NONE;
+
+            end
+          
           
           
         	2'b01: y = b;
@@ -1192,6 +1215,7 @@ module riscv_id (
         	2'b11: y = d;
         	default: y = '0;
         endcase
+      
 
     end
   
