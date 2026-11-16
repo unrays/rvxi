@@ -1233,11 +1233,50 @@ endmodule
     
     
     
+    // rv32i et rv64i only
+  // mettre taille generique et tout  
+    
+localparam int unsigned RVXI_ALU_OP_NUM = 11;
+    
+module rvxi_alu #( 
+  	parameter int unsigned XLEN
+) (
+  	input  alu_op_e op_i,
+
+  	input  logic [XLEN-1:0] operand_a_i,
+  	input  logic [XLEN-1:0] operand_b_i,
+  
+  	output logic [XLEN-1:0] result_o
+);
+  
+	initial begin
+      	assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+      
+        assert(alu_op_e.num() == RVXI_ALU_OP_NUM)
+        	else $fatal(1, "Invalid number of ALU operations: got %0d, expected %0d", alu_op_e.num(), RVXI_ALU_OP_NUM);
+      
+      	assert($bits(alu_op_e) == $clog2(RVXI_ALU_OP_NUM))
+          	else $fatal(1, "Invalid alu_op_e width: got %0d bits, expected %0d", $bits(alu_op_e), $clog2(RVXI_ALU_OP_NUM));
+    end
+  
+  // logic add_res, sub_res...
+  
+  
+  
+  // dans un initial begin mettre check pour XLEN 32 OU 64
+  // et check pour taille du enum i guess
+  
+  // enum.num() pour obtenir combien d'éléments dans le enum op_i
+  
+  // genre si le .num() de enum ne correspond pas au nombre d'op en rv32i, on lance un erreur
+      
+endmodule
     
     
     
 // faut mettre XLEN 
-module riscv_ex (
+module riscv_ex ( // nommer rvxi et nn riscv
     input  id_ex_t id_ex_i,
 	output ex_mem_t ex_mem_o
 );
@@ -1294,6 +1333,7 @@ module riscv_ex (
   
   
   // maintenant on peux utiliser alu_operand_a et alu_operand_b avec le alu_op dans ALU, vers alu_result
+  // ON SE SERT DE alu_op_e COMME D'UN SEL POUR LE MUX, CHAQUE ENUM VALUE EST UNE VALEUR DIFFÉRENTE SUR LES 3 BITS
   
   
   // section assignation
