@@ -1038,9 +1038,10 @@ package rv32_pipeline_pkg;
     } mem_op_e;
 
     typedef enum logic [1:0] {
-        WB_ALU = 2'd0,
-        WB_MEM = 2'd1,
-        WB_PC4 = 2'd2
+      	WB_NONE = 2'd0,
+        WB_ALU  = 2'd1,
+        WB_MEM  = 2'd2,
+        WB_PC4  = 2'd3
     } wb_sel_e;
 
 
@@ -1173,20 +1174,22 @@ module riscv_id (
               
               // assigner le imm
               
-              // alu_sel_a et alu_sel_b
               
-              id_ex_o.alu_op = alu_op_e::ALU_PASS_B;
+              id_ex_o.alu_a_sel = alu_a_sel_e::ALU_A_RS1;
+			  id_ex_o.alu_b_sel = alu_b_sel_e::ALU_B_IMM;
+              id_ex_o.alu_op = alu_op_e::ALU_ADD;
+              
               id_ex_o.branch = branch_e::BR_NONE;
               
               id_ex_o.mem_op = mem_op_e::MEM_LOAD;
               id_ex_o.mem_funct3 = if_id_i.instr[14:12];
               
               id_ex_o.reg_write = '1;
-              id_ex_o.wb_sel = wb_sel_e::WB_MEMè
+              id_ex_o.wb_sel = wb_sel_e::WB_MEM;
             
             end
           
-          	  opcode_e::OP_STORE begin
+          	opcode_e::OP_STORE begin
             
               id_ex_o.rs1 = if_id_i.instr[19:15];
               id_ex_o.rs2 = if_id_i.instr[24:20];
@@ -1196,7 +1199,10 @@ module riscv_id (
               id_ex_o.uses_rs1 = '1;
               id_ex_o.uses_rs2 = '1;
               
-              id_ex_o.alu_op = alu_op_e::ALU_PASS_B;
+              id_ex_o.alu_a_sel = alu_a_sel_e::ALU_A_RS1;
+			  id_ex_o.alu_b_sel = alu_b_sel_e::ALU_B_IMM;
+              id_ex_o.alu_op = alu_op_e::ALU_ADD;
+                
               id_ex_o.branch = branch_e::BR_NONE;
 
               
@@ -1226,6 +1232,105 @@ module riscv_id (
 endmodule
     
     
+    
+    
+    
+    
+// faut mettre XLEN 
+module riscv_ex (
+    input  id_ex_t id_ex_i,
+	output ex_mem_t ex_mem_o
+);
+  
+  // la partie forwarding
+  
+  assign ex_mem_o.valid = id_ex_i.valid; // pour l'instant, on le hardcode mais ya logique par exemple hazard detection unit
+  
+  assign ex_mem_o.pc 	   = id_ex_i.pc;
+  assign ex_mem_o.pc_plus4 = id_ex_i.pc + 4; // faudrait utiliser le alu
+
+  // rd et store data, ce deuxieme necessitera probablement un switch pour check si c'est un instruction STORE	
+  
+  assign ex_mem_o.mem_op 	 = id_ex_i.mem_op;
+  assign ex_mem_o.mem_funct3 = id_ex_i.mem_funct3;
+  
+  assign ex_mem_o.reg_write = id_ex_i.reg_write;
+  assign ex_mem_o.wb_sel    = id_ex_i.wb_sel;
+  
+      
+  // sélection de l'opérande a 
+  
+  logic [31:0] alu_operand_a;
+  
+  logic [31:0] a_sel_mux_bus [2];
+  assign a_sel_mux_bus = '{id_ex_i.rs1_data, id_ex_i.pc};
+  
+  mux_nto1 #(
+    .NB_IN(2),
+    .DATA_WIDTH(32)
+  ) u_a_mux (
+    .sel_i(id_ex_i.alu_a_sel),
+    .data_i(a_sel_mux_bus),
+    .data_o(alu_operand_a)
+  );
+  
+  
+  // selection de l'operande b
+  
+  
+  logic [31:0] alu_operand_b;
+  
+  logic [31:0] b_sel_mux_bus [2];
+  assign b_sel_mux_bus = '{id_ex_i.rs2_data, id_ex_i.imm};
+
+  mux_nto1 #(
+    .NB_IN(2),
+    .DATA_WIDTH(32)
+  ) u_a_mux (
+    .sel_i(id_ex_i.alu_b_sel),
+    .data_i(b_sel_mux_bus),
+    .data_o(alu_operand_b)
+  );
+  
+  
+  // maintenant on peux utiliser alu_operand_a et alu_operand_b avec le alu_op dans ALU, vers alu_result
+  
+  
+  // section assignation
+  
+  
+  
+  
+  
+  
+  // on met rs2 dans store_data pour les instructions store
+  
+  
+  
+  
+    // emsuite precalculer les op (mettre dans un module alu i guess)
+
+  
+  
+  /*
+  
+  mux_nto1 #(
+        .NB_IN(6),
+        .DATA_WIDTH(XLEN)
+    ) u_imm_mux (
+        .sel_i(imm_src_i),
+        .data_i(imm_mux_bus),
+        .data_o(imm_o)
+    );
+  
+  
+  */
+  
+  
+  
+      
+      
+endmodule
     
     
     
