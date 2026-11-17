@@ -974,6 +974,12 @@ endmodule
     
 /***************************************************************************************************/
     
+ 
+    
+// exemple de struct packed
+    
+    
+    
     
 package rv32_pipeline_pkg;
 
@@ -1323,6 +1329,9 @@ endmodule
     
     
     
+    
+    
+    
 // faut mettre XLEN 
 module riscv_ex ( // nommer rvxi et nn riscv
     input  id_ex_t id_ex_i,
@@ -1333,8 +1342,17 @@ module riscv_ex ( // nommer rvxi et nn riscv
   
   assign ex_mem_o.valid = id_ex_i.valid; // pour l'instant, on le hardcode mais ya logique par exemple hazard detection unit
   
-  assign ex_mem_o.pc 	   = id_ex_i.pc;
-  assign ex_mem_o.pc_plus4 = id_ex_i.pc + 4; // faudrait utiliser le alu
+  assign ex_mem_o.pc = id_ex_i.pc;
+  
+  rvxi_alu #(
+    .XLEN(32) // le mettre configurable
+  ) u_pc_plus4_alu (
+    .op_i(alu_op_e::ALU_ADD),
+    .operand_a_i(id_ex_i.pc),
+    .operand_b_i(4),
+    .result_o(ex_mem_o.pc_plus4)
+  );
+  
 
   // rd et store data, ce deuxieme necessitera probablement un switch pour check si c'est un instruction STORE	
   
@@ -1378,6 +1396,24 @@ module riscv_ex ( // nommer rvxi et nn riscv
     .data_i(b_sel_mux_bus),
     .data_o(alu_operand_b)
   );
+  
+  // le forwarding se passe ici
+  
+  
+  
+  
+  
+  
+  rvxi_alu #(
+    .XLEN(32) // le mettre configurable
+  ) u_op_alu (
+    .op_i(id_ex_i.alu_op),
+    .operand_a_i(alu_operand_a),
+    .operand_b_i(alu_operand_b),
+    .result_o(ex_mem_o.alu_result)
+  );
+  
+  
   
   
   // maintenant on peux utiliser alu_operand_a et alu_operand_b avec le alu_op dans ALU, vers alu_result
