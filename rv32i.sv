@@ -974,7 +974,27 @@ endmodule
     
 /***************************************************************************************************/
     
- 
+    
+      
+    
+    // hazart_detection_unit
+    //	il se trouve dans le ID et il verif les addresses des registres pour détecter dépendance
+    //  si il en trouve une, il déclanche un stall -> ce qui fait 3 choses:
+    //														- on bloque le pc, il reste sur la même addresse
+    //														- on bloque l'étage du IF et du ID
+    //														- un mux force tous les signaux d'écriture de ce qui se trouve avant le ID/EX
+    //														  à 0 (une bubble) pour invalider le pipeline avant (faut quand même enovyer quelque chose dans ID/EX)
+    
+    // le forwarding (multiplexer de forwarding)
+    //	 mécanisme présent dans le EX qui permet d'éviter d'attendre qu'une valeur dont une instruction pécédente soit écrite dans le registre pour qu'une
+    //	 instruction courante dépendante puisse la lire. Le forwarding consiste a passer la valeur directement entre les deux comme un peu le store-to-load-forwarding.
+    
+    
+    // on a les pipeline registers qui sont les registres inter-étage comme par exemple IF/ID, ID/EX, EX/MEM et MEM/WB.
+    // ce sont des registres entiers, pas des entrées dans le register file.
+    // ce register ne contient qu'une seule entrée, de la taille du packed struct, et sert a gerer les stall (bloquer avec en i guess), flush (mettre bit valid 0)
+    
+    
     
 // exemple de struct packed
     
@@ -1400,7 +1420,12 @@ module riscv_ex ( // nommer rvxi et nn riscv
   // le forwarding se passe ici
   
   
+  // Hazard Detection Unit DANS LE ID
+  // Forwarding Unit DANS LE EX ICI
   
+  // regarde, moi, je v ais l'implémenter comme je veux:
+  // on a le registre interetage lors du front. il stocke 
+
   
   
   
@@ -1470,7 +1495,23 @@ module riscv_core (
   
   
   
+  // on stocke tous les registres des etages.
   
+  // lors d'un front (
+  // 	
+  //	ex_exemple (
+  //	  .in(on met les données du registre précédent donc genre REGISTRE_ID.data)
+  //	  .out(ICI ON MET l'entrée présente dans le REGISTRE_EX pour que les données du registre soit modifiés)
+  //	)
+  //
+  //	lorsqu'on reviendra a la prochaine instruction, les données présentes dans le registre_ex seront celles
+  //	assignés dans le module EX. De plus, en injectant les données courantes dans EX, on peux effectuer
+  //	la fowarding unit en regardant les sources de l'instr5uction courante vs le destination de l'instr precedente.
+  //
+  //	aussi, il faut décider si on met le forwarding unit dans l'inter au même niveau que le registre_ex
+  //	ou on le met dans le EX, ce que je trouve vraiment pas propre.
+  //
+  //) 
   
   
   
