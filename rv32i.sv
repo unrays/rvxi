@@ -1525,17 +1525,24 @@ endmodule
     
     
 // XLEN
-module rvxi_wb_stage (
+    
+    
+module rvxi_wb_stage #(
+	parameter int unsigned XLEN
+) (
   	input mem_wb_t mem_wb_i,
   
-  	output logic [31:0] wb_data_o, 		   // quoi
-  	output logic [$clog2(32)-1:0] wb_rd_o,   // ou
-  	output logic wb_we_o    		 		   // oui ou non
+  	output logic [XLEN-1:0] 		wb_data_o,
+  	output logic [$clog2(XLEN)-1:0] wb_rd_o,
+  	output logic 					wb_we_o
 );
   
-  	// verifie juste si reg_write autorise
+  	assign wb_data_o = mem_wb_i.wb_data;
+  	assign wb_rd_o   = mem_wb_i.rd;
   
-  	// on écrit dans le register file dehors, pas ici, même chose pour ID 
+  	assign wb_we_o = mem_wb_i.valid
+              	  && mem_wb_i.reg_write
+              	  && (mem_wb_i.rd != '0);
       
 endmodule
     
@@ -1556,24 +1563,25 @@ endmodule
     
     
 
-module rvxi_pipeline ( // ou pipeline et mettre rvxi au lieu
+module rvxi_pipeline #(
+	parameter int unsigned XLEN
+) (
 	input logic clk_i,
     input logic rst_n_i
   
   	// io
 );
   
-  	logic [31:0] pc_if_d, pc_if_q; // XLEN-1
+  	logic [XLEN-1:0] pc_if_d, pc_if_q;
   
     if_id_t  if_id_d,  if_id_q;
     id_ex_t  id_ex_d,  id_ex_q;
     ex_mem_t ex_mem_d, ex_mem_q;
     mem_wb_t mem_wb_d, mem_wb_q;
   
-  	// un peu raw pour l'instant, jsp si faut laisser ça comme ça
-  	logic [31:0] wb_data_o; 		// le quoi + mettre XLEN-1
-  	logic [$clog2(32)-1:0] wb_rd_o; // le ou + mettre XLEN-1
-    logic wb_we_o;  				// le oui ou non
+  	logic [XLEN-1:0] wb_data_o; // potentiellement faire un struct
+  	logic [$clog2(XLEN)-1:0] wb_rd_o;
+    logic wb_we_o;
   
    
   
@@ -1613,21 +1621,62 @@ module rvxi_pipeline ( // ou pipeline et mettre rvxi au lieu
  
   
   
+    
     register #(
         .WIDTH($bits(id_ex_t))
-    ) u_if_id_register (
+    ) u_id_ex_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i    (if_id_en), // faut l'ajouter
-        .data_i  (if_id_d),
-        .data_o  (if_id_q)
+        .en_i    (1'b1),
+        .data_i  (id_ex_d),
+        .data_o  (id_ex_q)
     );
+
  
   
     rvxi_ex_stage u_ex_stage (
     	.id_ex_i  (id_ex_q),
     	.ex_mem_o (ex_mem_d)
 	);
+  
+  
+    register #(
+        .WIDTH($bits(ex_mem_t))
+    ) u_ex_mem_register (
+        .clk_i   (clk_i),
+        .rst_n_i (rst_n_i),
+        .en_i    (1'b1),
+        .data_i  (ex_mem_d),
+        .data_o  (ex_mem_q)
+    );
+
+
+    rvxi_mem_stage u_mem_stage (
+        .ex_mem_i (ex_mem_q),
+        .mem_wb_o (mem_wb_d)
+    );
+
+
+    register #(
+        .WIDTH($bits(mem_wb_t))
+    ) u_mem_wb_register (
+        .clk_i   (clk_i),
+        .rst_n_i (rst_n_i),
+        .en_i    (1'b1),
+        .data_i  (mem_wb_d),
+        .data_o  (mem_wb_q)
+    );
+
+
+  	rvxi_wb_stage #(
+      	.XLEN(XLEN)
+    ) u_wb_stage (
+        .mem_wb_i (mem_wb_q),
+        .wb_data_o(wb_data_o),
+        .wb_rd_o  (wb_rd_o),
+        .wb_we_o  (wb_we_o)
+    );
+
 
   
   
@@ -1636,27 +1685,27 @@ module rvxi_pipeline ( // ou pipeline et mettre rvxi au lieu
   
   	// ON APPEL LE REGISTER FILE UNE SEULE FOIS EN BAS ICI POUR LE IF ET WB EN MÊME TEMPS
   
-  	logic [31:0] regf_wr_en; // XLEN-1
+  logic [XLEN-1:0] regf_wr_en;
   
     binary_to_onehot #(
-      	.NB_OUTPUTS(32), // XLEN
-      	.INPUT_WIDTH($clog2(32)) // XLEN AUSSI
+      	.NB_OUTPUTS(XLEN),
+      	.INPUT_WIDTH($clog2(XLEN))
     ) u_rd_decoder (
         .binary_i(wb_rd_o),
       	.onehot_o(regf_wr_en)
     );
   
   
-  	logic [31:0][31:0] regf_rd_data; // NUM_REGS × XLEN  
+  	logic [XLEN-1:0][XLEN-1:0] regf_rd_data; // NUM_REGS × XLEN  
 
     rvxi_register_file #(
-      	.XLEN(32) // XLEN
+      	.XLEN(XLEN)
     ) u_register_file (
         .clk_i    (clk_i),
         .en_i     (1'b1),
-      	.rst_n_i  ({32{rst_n_i}}),  			 // XLEN et non 32
-      	.wr_en_i  (regf_wr_en & {32{wb_we_o}}),  // XLEN et non 32
-      	.wr_data_i({32{wb_data_o}}),  			 // XLEN et non 32
+      	.rst_n_i  ({XLEN{rst_n_i}}),
+      	.wr_en_i  (regf_wr_en & {XLEN{wb_we_o}}),
+      	.wr_data_i({XLEN{wb_data_o}}),
         .rd_data_o(regf_rd_data)
     );
 
