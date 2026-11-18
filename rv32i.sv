@@ -1157,14 +1157,29 @@ endpackage
 /*************************************************/
     
     
-        
+/*
+	input logic clk_i,
+    input logic rst_n_i,
+  
+  	input logic stall_i,
+  	input logic redirect_i,
+  
+  	input logic [31:0] redirect_pc_i, // XLEN-1
+
+*/ // CERTAINS DE CES ÉLÉMENTS DEVRAIENT SE TROUVER DANS LEPC REGISTER
     
     
+    // ajouter XLEN
 module rvxi_if_stage (
 	// idk en in
+  
+  	input [31:0] pc_i, // XLEN-1
+  
   	output if_id_t if_id_o
 );
   
+  // on recoit le pc updaté, si c'est stall, en théorie, il devrait être le même qu'au dernier front
+  // ici on fetch l'instruction depuis instruction memory (le pseudo l1i)
   
 endmodule
     
@@ -1512,15 +1527,30 @@ module rvxi_pipeline ( // ou pipeline et mettre rvxi au lieu
   	// io
 );
   
+  	logic [31:0] pc_if_d, pc_if_q; // XLEN-1
+  
     if_id_t  if_id_d,  if_id_q;
     id_ex_t  id_ex_d,  id_ex_q;
     ex_mem_t ex_mem_d, ex_mem_q;
     mem_wb_t mem_wb_d, mem_wb_q;
   
+   
+  
+  	// c'est ici que se trouve le pc register
+	// et c'est ç partir de lui que par exemple le hazard detection unit coordonne un stall par exepmle
+  	// donc on passe le pc register au hazard.
+  
+  	// in  -> pc_if_d
+  	// out -> pc_if_q
   
   
   
-  	// stage if
+  
+  
+  	rvxi_if_stage u_if_stage (
+      	.pc_i(pc_if_q), // idk
+    	.if_id_o(if_id_d)
+	);
   
   
   
