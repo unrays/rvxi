@@ -156,7 +156,7 @@ endmodule
 
 
 module register #(
-  	parameter int unsigned WIDTH
+  	parameter int unsigned WIDTH // XLEN?
 ) (
   	input  logic clk_i,
 
@@ -1157,10 +1157,20 @@ endpackage
 /*************************************************/
     
     
+        
+    
+    
+module rvxi_if_stage (
+	// idk en in
+  	output if_id_t if_id_o
+);
+  
+  
+endmodule
     
     
  
-module riscv_id (
+module riscv_id_stage (
     input  if_id_t if_id_i,
 	output id_ex_t id_ex_o
 );
@@ -1347,15 +1357,14 @@ module rvxi_alu #(
       
 endmodule
     
-    
-    
+
     
     
     
 // faut mettre XLEN 
-module riscv_ex ( // nommer rvxi et nn riscv
+module rvxi_ex_stage ( // nommer rvxi et nn riscv
     input  id_ex_t id_ex_i,
-	output ex_mem_t ex_mem_o
+	output ex_mem_t ex_mem_o // mettre .xlen
 );
   
   // la partie forwarding
@@ -1485,14 +1494,96 @@ endmodule
     
     
     
-module riscv_core (
-  // io
+    
+module hazard_detection_unit (
+	// prends les registres des étages
 );
+  
+  
+      
+endmodule
+    
+    
+
+module rvxi_pipeline ( // ou pipeline et mettre rvxi au lieu
+	input logic clk_i,
+    input logic rst_n_i
+  
+  	// io
+);
+  
+    if_id_t  if_id_d,  if_id_q;
+    id_ex_t  id_ex_d,  id_ex_q;
+    ex_mem_t ex_mem_d, ex_mem_q;
+    mem_wb_t mem_wb_d, mem_wb_q;
+  
+  
+  
+  
+  	// stage if
+  
+  
+  
+    register #(
+        .WIDTH($bits(if_id_t))
+    ) u_if_id_register (
+        .clk_i   (clk_i),
+        .rst_n_i (rst_n_i),
+      	.en_i    (if_id_en), // faut l'ajouter
+        .data_i  (if_id_d),
+        .data_o  (if_id_q)
+    );
+ 
+  
+  	rvxi_id_stage u_id_stage (
+    	.id_ex_i  (if_id_q),
+    	.ex_mem_o (id_ex_d)
+	);
+ 
+  
+  
+    register #(
+        .WIDTH($bits(id_ex_t))
+    ) u_if_id_register (
+        .clk_i   (clk_i),
+        .rst_n_i (rst_n_i),
+      	.en_i    (if_id_en), // faut l'ajouter
+        .data_i  (if_id_d),
+        .data_o  (if_id_q)
+    );
+ 
+  
+    rvxi_ex_stage u_ex_stage (
+    	.id_ex_i  (id_ex_q),
+    	.ex_mem_o (ex_mem_d)
+	);
+
+  
+  
+  
+  
+  
+  
+  
+  
+    logic [31:0] data_q;
+  
+	always_ff @(posedge clk_i) begin
+    	data_q <= data_i;
+	end
+  
+  
+  
+  
   
   
   
   // sur le front montant du clock, on achemine le pipeline d'un unité (sauf stall etc..) 
   
+  
+  
+  // donc a chaque front, le hazard detection unit est callé et il observe tout le monde et réagit en condition
+  // le hazard detection unit et le forwarding unit utilisent tous les deux le même mécanisme de détection de dépendance raw
   
   
   // on stocke tous les registres des etages.
