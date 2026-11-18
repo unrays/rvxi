@@ -41,6 +41,20 @@
 
 
 
+module binary_to_onehot #(
+    parameter int NB_OUTPUTS,
+  	parameter int INPUT_WIDTH = $clog2(NB_OUTPUTS) // pas 100% certain du param par defaut
+) (
+    input  logic [INPUT_WIDTH-1:0] binary_i,
+    output logic [NB_OUTPUTS-1:0]  onehot_o
+);
+
+    assign onehot_o = {{(NB_OUTPUTS-1){1'b0}}, 1'b1} << binary_i;
+
+endmodule
+
+
+
 
 module mux_2to1 (
 	input  logic d0_i,
@@ -162,7 +176,7 @@ module register #(
 
   	input  logic rst_n_i,
   	input  logic en_i,
-
+  
   	input  logic [WIDTH-1:0] data_i,
   	output logic [WIDTH-1:0] data_o
 );
@@ -438,9 +452,10 @@ module register_file #(
 	parameter int unsigned NUM_REGS
 ) (
   	input  logic clk_i,
+    input  logic en_i,
   
   	input  logic [NUM_REGS-1:0] rst_n_i,
-    input  logic [NUM_REGS-1:0] en_i,
+  	input  logic [NUM_REGS-1:0] wr_en_i,
   
   	input  logic [NUM_REGS-1:0][REG_WIDTH-1:0] wr_data_i,
   	output logic [NUM_REGS-1:0][REG_WIDTH-1:0] rd_data_o
@@ -452,7 +467,7 @@ module register_file #(
         ) u_reg (
           	.clk_i(clk_i),
           	.rst_n_i(rst_n_i[i]),
-          	.en_i(en_i[i]),
+          	.en_i(en_i && wr_en_i[i]),
           	.data_i(wr_data_i[i]),
           	.data_o(rd_data_o[i])
       	);
@@ -467,27 +482,36 @@ endmodule
 
 
 
-localparam int unsigned RV32I_REGF_WIDTH = 32;
-localparam int unsigned RV32I_REGF_NUM = 32;
+//localparam int unsigned RV32I_REGF_WIDTH = 32;
+localparam int unsigned RVXI_REG_NUM = 32;
 
-module rv32i_register_file (
+module rvxi_register_file #(
+  	parameter int unsigned XLEN
+) (
 	input  logic clk_i,
   
-  	input  logic [NUM_REGS-1:0] rst_n_i,
+  	input  logic [RVXI_REG_NUM-1:0] rst_n_i,
+    input  logic [RVXI_REG_NUM-1:0] wr_en_i,
   
-  	input  logic [RV32I_REGF_NUM-1:0][RV32I_REGF_WIDTH-1:0] wr_data_i,
-  	output logic [RV32I_REGF_NUM-1:0][RV32I_REGF_WIDTH-1:0] rd_data_o
+  	input  logic [RVXI_REG_NUM-1:0][XLEN-1:0] wr_data_i,
+  	output logic [RVXI_REG_NUM-1:0][XLEN-1:0] rd_data_o
 );
   
-    localparam logic [RV32I_REGF_NUM-1:0] INIT_EN_LP = {{(RV32I_REGF_NUM-1){1'b1}}, 1'b0};
+    initial begin
+          assert (XLEN == 32 || XLEN == 64)
+              else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+    end
+    
+  	localparam logic INIT_EN_LP = '1;
 
     register_file #(
-          .REG_WIDTH(RV32I_REGF_WIDTH),
-          .NUM_REGS(RV32I_REGF_NUM)
+          .REG_WIDTH(XLEN),
+          .NUM_REGS(RVXI_REG_NUM)
     ) u_underlying_regf (
           .clk_i(clk_i),
-          .rst_n_i(rst_n_i),
           .en_i(INIT_EN_LP),
+          .rst_n_i(rst_n_i),
+      	  .wr_en_i(wr_en_i),
           .wr_data_i(wr_data_i),
           .rd_data_o(rd_data_o)
     );
@@ -1223,6 +1247,9 @@ module riscv_id_stage (
               
               // aller chercher rs1 et rs2 data dans le register file
               
+              // NON ICI FINALEMENT ON EXTERNALISE L'UTILISATION DE REG FILE
+              // IL UTILISERA uses_rs1 et uses_rd2 pour savoir lequel fetch dans REG FILE
+              
               // assigner le imm
               
               
@@ -1384,83 +1411,83 @@ module rvxi_ex_stage ( // nommer rvxi et nn riscv
   
   // la partie forwarding
   
-  assign ex_mem_o.valid = id_ex_i.valid; // pour l'instant, on le hardcode mais ya logique par exemple hazard detection unit
-  
-  assign ex_mem_o.pc = id_ex_i.pc;
-  
-  rvxi_alu #(
-    .XLEN(32) // le mettre configurable
-  ) u_pc_plus4_alu (
-    .op_i(alu_op_e::ALU_ADD),
-    .operand_a_i(id_ex_i.pc),
-    .operand_b_i(4),
-    .result_o(ex_mem_o.pc_plus4)
-  );
-  
+    assign ex_mem_o.valid = id_ex_i.valid; // pour l'instant, on le hardcode mais ya logique par exemple hazard detection unit
 
-  // rd et store data, ce deuxieme necessitera probablement un switch pour check si c'est un instruction STORE	
-  
-  assign ex_mem_o.mem_op 	 = id_ex_i.mem_op;
-  assign ex_mem_o.mem_funct3 = id_ex_i.mem_funct3;
-  
-  assign ex_mem_o.reg_write = id_ex_i.reg_write;
-  assign ex_mem_o.wb_sel    = id_ex_i.wb_sel;
-  
-      
-  // sélection de l'opérande a 
-  
-  logic [31:0] alu_operand_a;
-  
-  logic [31:0] a_sel_mux_bus [2];
-  assign a_sel_mux_bus = '{id_ex_i.rs1_data, id_ex_i.pc};
-  
-  mux_nto1 #(
-    .NB_IN(2),
-    .DATA_WIDTH(32)
-  ) u_a_mux (
-    .sel_i(id_ex_i.alu_a_sel),
-    .data_i(a_sel_mux_bus),
-    .data_o(alu_operand_a)
-  );
-  
-  
-  // selection de l'operande b
-  
-  
-  logic [31:0] alu_operand_b;
-  
-  logic [31:0] b_sel_mux_bus [2];
-  assign b_sel_mux_bus = '{id_ex_i.rs2_data, id_ex_i.imm};
+    assign ex_mem_o.pc = id_ex_i.pc;
 
-  mux_nto1 #(
-    .NB_IN(2),
-    .DATA_WIDTH(32)
-  ) u_a_mux (
-    .sel_i(id_ex_i.alu_b_sel),
-    .data_i(b_sel_mux_bus),
-    .data_o(alu_operand_b)
-  );
-  
-  // le forwarding se passe ici
-  
-  
-  // Hazard Detection Unit DANS LE ID
-  // Forwarding Unit DANS LE EX ICI
-  
-  // regarde, moi, je v ais l'implémenter comme je veux:
-  // on a le registre interetage lors du front. il stocke 
+    rvxi_alu #(
+      .XLEN(32) // le mettre configurable
+    ) u_pc_plus4_alu (
+      .op_i(alu_op_e::ALU_ADD),
+      .operand_a_i(id_ex_i.pc),
+      .operand_b_i(4),
+      .result_o(ex_mem_o.pc_plus4)
+    );
 
-  
-  
-  
-  rvxi_alu #(
-    .XLEN(32) // le mettre configurable
-  ) u_op_alu (
-    .op_i(id_ex_i.alu_op),
-    .operand_a_i(alu_operand_a),
-    .operand_b_i(alu_operand_b),
-    .result_o(ex_mem_o.alu_result)
-  );
+
+    // rd et store data, ce deuxieme necessitera probablement un switch pour check si c'est un instruction STORE	
+
+    assign ex_mem_o.mem_op 	 = id_ex_i.mem_op;
+    assign ex_mem_o.mem_funct3 = id_ex_i.mem_funct3;
+
+    assign ex_mem_o.reg_write = id_ex_i.reg_write;
+    assign ex_mem_o.wb_sel    = id_ex_i.wb_sel;
+
+
+    // sélection de l'opérande a 
+
+    logic [31:0] alu_operand_a;
+
+    logic [31:0] a_sel_mux_bus [2];
+    assign a_sel_mux_bus = '{id_ex_i.rs1_data, id_ex_i.pc};
+
+    mux_nto1 #(
+      .NB_IN(2),
+      .DATA_WIDTH(32)
+    ) u_a_mux (
+      .sel_i(id_ex_i.alu_a_sel),
+      .data_i(a_sel_mux_bus),
+      .data_o(alu_operand_a)
+    );
+
+
+    // selection de l'operande b
+
+
+    logic [31:0] alu_operand_b;
+
+    logic [31:0] b_sel_mux_bus [2];
+    assign b_sel_mux_bus = '{id_ex_i.rs2_data, id_ex_i.imm};
+
+    mux_nto1 #(
+      .NB_IN(2),
+      .DATA_WIDTH(32)
+    ) u_a_mux (
+      .sel_i(id_ex_i.alu_b_sel),
+      .data_i(b_sel_mux_bus),
+      .data_o(alu_operand_b)
+    );
+
+    // le forwarding se passe ici
+
+
+    // Hazard Detection Unit DANS LE ID
+    // Forwarding Unit DANS LE EX ICI
+
+    // regarde, moi, je v ais l'implémenter comme je veux:
+    // on a le registre interetage lors du front. il stocke 
+
+
+
+
+    rvxi_alu #(
+      .XLEN(32) // le mettre configurable
+    ) u_op_alu (
+      .op_i(id_ex_i.alu_op),
+      .operand_a_i(alu_operand_a),
+      .operand_b_i(alu_operand_b),
+      .result_o(ex_mem_o.alu_result)
+    );
   
   
   
@@ -1482,26 +1509,33 @@ module rvxi_ex_stage ( // nommer rvxi et nn riscv
   
   
     // emsuite precalculer les op (mettre dans un module alu i guess)
-
-  
-  
-  /*
-  
-  mux_nto1 #(
-        .NB_IN(6),
-        .DATA_WIDTH(XLEN)
-    ) u_imm_mux (
-        .sel_i(imm_src_i),
-        .data_i(imm_mux_bus),
-        .data_o(imm_o)
-    );
-  
-  
-  */
-  
-  
-  
       
+endmodule
+    
+    
+    
+// XLEN
+module rvxi_mem_stage (
+    input  ex_mem_t ex_mem_i,
+  	output mem_wb_t mem_wb_o
+);
+      
+endmodule
+    
+    
+    
+// XLEN
+module rvxi_wb_stage (
+  	input mem_wb_t mem_wb_i,
+  
+  	output logic [31:0] wb_data_o, 		   // quoi
+  	output logic [$clog2(32)-1:0] wb_rd_o,   // ou
+  	output logic wb_we_o    		 		   // oui ou non
+);
+  
+  	// verifie juste si reg_write autorise
+  
+  	// on écrit dans le register file dehors, pas ici, même chose pour ID 
       
 endmodule
     
@@ -1510,13 +1544,15 @@ endmodule
     
     
     
-module hazard_detection_unit (
+module hazard_detection_unit ( // pt raw_hasard_detection_unit
 	// prends les registres des étages
 );
   
   
       
 endmodule
+    
+    
     
     
 
@@ -1533,6 +1569,11 @@ module rvxi_pipeline ( // ou pipeline et mettre rvxi au lieu
     id_ex_t  id_ex_d,  id_ex_q;
     ex_mem_t ex_mem_d, ex_mem_q;
     mem_wb_t mem_wb_d, mem_wb_q;
+  
+  	// un peu raw pour l'instant, jsp si faut laisser ça comme ça
+  	logic [31:0] wb_data_o; 		// le quoi + mettre XLEN-1
+  	logic [$clog2(32)-1:0] wb_rd_o; // le ou + mettre XLEN-1
+    logic wb_we_o;  				// le oui ou non
   
    
   
@@ -1593,17 +1634,41 @@ module rvxi_pipeline ( // ou pipeline et mettre rvxi au lieu
   
   
   
+  	// ON APPEL LE REGISTER FILE UNE SEULE FOIS EN BAS ICI POUR LE IF ET WB EN MÊME TEMPS
+  
+  	logic [31:0] regf_wr_en; // XLEN-1
+  
+    binary_to_onehot #(
+      	.NB_OUTPUTS(32), // XLEN
+      	.INPUT_WIDTH($clog2(32)) // XLEN AUSSI
+    ) u_rd_decoder (
+        .binary_i(wb_rd_o),
+      	.onehot_o(regf_wr_en)
+    );
   
   
+  	logic [31:0][31:0] regf_rd_data; // NUM_REGS × XLEN  
+
+    rvxi_register_file #(
+      	.XLEN(32) // XLEN
+    ) u_register_file (
+        .clk_i    (clk_i),
+        .en_i     (1'b1),
+      	.rst_n_i  ({32{rst_n_i}}),  			 // XLEN et non 32
+      	.wr_en_i  (regf_wr_en & {32{wb_we_o}}),  // XLEN et non 32
+      	.wr_data_i({32{wb_data_o}}),  			 // XLEN et non 32
+        .rd_data_o(regf_rd_data)
+    );
+
+
+    assign id_ex_d.rs1_data = id_ex_d.uses_rs1
+        ? regf_rd_data[id_ex_d.rs1] : '0;
+
+    assign id_ex_d.rs2_data = id_ex_d.uses_rs2
+        ? regf_rd_data[id_ex_d.rs2] : '0;
+
   
-    logic [31:0] data_q;
-  
-	always_ff @(posedge clk_i) begin
-    	data_q <= data_i;
-	end
-  
-  
-  
+ 
   
   
   
