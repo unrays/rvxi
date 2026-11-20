@@ -3,6 +3,8 @@
 
 `default_nettype none
 
+// ÉCRIRE UN ARTICLE CONCERNANT MON APPRENTISSAGE ET CONSTRUCTION DU CPU
+
 
 
 
@@ -133,6 +135,49 @@ module mux_nto1 #(
 endmodule
       
       
+
+
+    
+    
+    
+  //spram
+module single_port_ram #(
+    parameter int DATA_WIDTH,
+    parameter int DEPTH = 1024
+) (
+    input  logic        clk_i,
+  
+  	input  logic 		rst_n_i,
+  	input  logic 		en_i,
+
+  	input  logic [DATA_WIDTH-1:0]      addr_i,
+  	input  logic [DATA_WIDTH-1:0] 	   wdata_i,
+  	input  logic [(DATA_WIDTH/8)-1:0]  wstrb_i, // Write Strobe Input
+
+    output logic [DATA_WIDTH-1:0] rdata_o
+);
+  // genre check pour qu'il soit puissance 
+  
+  
+  	logic [DATA_WIDTH-1:0] mem [0:DEPTH-1];
+    assign rdata_o = mem[addr_i >> 2];
+
+  
+  	logic [DATA_WIDTH-1:0] wstrb_expanded;
+  
+    for (genvar i = 0; i < $bits(wstrb_i); i++) begin
+    	assign wstrb_expanded[i*8 +: 8] = {8{wstrb_i[i]}};
+	end
+  
+    always_ff @(posedge clk_i or negedge rst_n_i) begin
+    	if (!rst_n_i) rdata_o <= '0;
+      	else if (en_i) mem[addr_i >> 2] <= wdata_i & wstrb_i;      
+    end
+  
+endmodule
+    
+    
+    
 
 
 
@@ -1561,6 +1606,12 @@ endmodule
     
     
     
+// type de mémoires dans le cpu:
+//		- IMEM — Instruction Memory, dans IF, contient instructions en binaire
+//		- DMEM — Data Memory, dans MEM, variables, tableaux, pile, structures, etc, pour LOAD et STORE
+//		- Register File — Banque de registres
+
+
     
 
 module rvxi_pipeline #(
@@ -1593,11 +1644,11 @@ module rvxi_pipeline #(
   	// out -> pc_if_q
   
   
-  
+  // PROCHAIN OBJECTIF, CONSTRUIRE UNE SRAM POUR LE IMEM et DMEM
   
   
   	rvxi_if_stage u_if_stage (
-      	.pc_i(pc_if_q), // idk
+      	.pc_i(pc_if_q),
     	.if_id_o(if_id_d)
 	);
   
@@ -1608,7 +1659,7 @@ module rvxi_pipeline #(
     ) u_if_id_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i    (if_id_en), // faut l'ajouter
+      	.en_i    (1'b1),
         .data_i  (if_id_d),
         .data_o  (if_id_q)
     );
@@ -1685,7 +1736,7 @@ module rvxi_pipeline #(
   
   	// ON APPEL LE REGISTER FILE UNE SEULE FOIS EN BAS ICI POUR LE IF ET WB EN MÊME TEMPS
   
-  logic [XLEN-1:0] regf_wr_en;
+  	logic [XLEN-1:0] regf_wr_en;
   
     binary_to_onehot #(
       	.NB_OUTPUTS(XLEN),
@@ -1717,6 +1768,9 @@ module rvxi_pipeline #(
         ? regf_rd_data[id_ex_d.rs2] : '0;
 
   
+  
+  // APRÈS CA ON MET ICI LE sram pour le IMEM et le DMEM.
+  // de la même facon que ce que l'on fait avec le register file
  
   
   
