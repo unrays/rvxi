@@ -160,7 +160,7 @@ module single_port_ram #(
   
   
   	logic [DATA_WIDTH-1:0] mem [0:DEPTH-1];
-    assign rdata_o = mem[addr_i >> 2];
+  assign rdata_o = mem[addr_i >> 2]; // ici le >> 2 est pour 32-bit, il faut l'adapter pour XLEN
 
   
   	logic [DATA_WIDTH-1:0] wstrb_expanded;
@@ -171,7 +171,7 @@ module single_port_ram #(
   
     always_ff @(posedge clk_i or negedge rst_n_i) begin
     	if (!rst_n_i) rdata_o <= '0;
-      	else if (en_i) mem[addr_i >> 2] <= wdata_i & wstrb_i;      
+      	else if (en_i) mem[addr_i >> 2] <= wdata_i & wstrb_expanded;      
     end
   
 endmodule
@@ -1564,6 +1564,11 @@ module rvxi_mem_stage (
     input  ex_mem_t ex_mem_i,
   	output mem_wb_t mem_wb_o
 );
+  
+  // dans le fond ici c'est la même logique, on ne fait que passer les arguments
+  // comme dans le WB. L'accès à la DMEM se fera à l'extérieur, dans le pipeline.
+  
+  
       
 endmodule
     
@@ -1771,7 +1776,52 @@ module rvxi_pipeline #(
   
   // APRÈS CA ON MET ICI LE sram pour le IMEM et le DMEM.
   // de la même facon que ce que l'on fait avec le register file
- 
+  
+  // on se sert du mem_op_e comme sel, on 
+  
+  
+  // PAS RAPPORT, JUSTE POUR L'ÉCRITURE premiere etape, convertir le mem_funct3 3-bit en un strb 4-bit correspondant avec MUX
+  
+  
+  
+  // trouver le offset de l'addresse avec la formule -> offset = adresse mod (XLEN/8)
+  // le decallage est en BYTES, un masque aussi est en BYTES
+  
+  // on determine la taille de la lecture a l'aide du funct3 présent dans le paquet
+  // après, on prepare une plage 64-bit, on place des 1 à partir du debut + offset jusqu'à la fin
+  //	(2 * XLEN, en rv32i c'est 64 tu comprends), dans tous les cas, un accès ne fera pas plus que 2*XLEN
+  
+  // enfin, on découpe en 2 parties, si,
+  //	- la partie de gauche n'a aucun 1: on fait un seul accès et on applique le masque de droite sur le res
+  //	- les deux parties contiennent des 1: on fait deux fetch et on slap le masque composé dessus.
+  
+  
+  
+  
+  
+  
+  // fucking STRB il est uniquement présent pour l'écriture, LES LECTURES SONT DE 32-BIT
+  
+  
+  
+  // après, on retourne à mem_funct3 (qui indique la taille de l'accès), et on calcule les trois possibilités
+  //	addr_fin = offset + 8, ensuite +16 et ensinf +32, puis on met ça dans un MUX qui choisis en condition du func3
+  
+  // 
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   
   
   
