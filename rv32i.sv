@@ -1795,6 +1795,20 @@ module rvxi_pipeline #(
   //	- la partie de gauche n'a aucun 1: on fait un seul accès et on applique le masque de droite sur le res
   //	- les deux parties contiennent des 1: on fait deux fetch et on slap le masque composé dessus.
   
+  // IL FAUT STALL SI ON A DEUX LECTURES, UN CYCLE PAR LECTURE...
+  // FINALEMENT, étecter le désalignement en matériel et lever une exception (trap), c'est le plus simple et le plus standard
+  
+  
+  // NOUVEAU PLAN DE MATCH:
+  // EN GROS ON FAIT TOUT SIMPLEMENT STOPPER LE CPU LORSQU'IL Y A UN ERREUR. (halt)
+  
+  // données/struct à envisager:
+  //	- trap_valid (1 bit) : Passe à 1 dès qu'une exception survient
+  //	- trap_cause (4 bits) : Reprend les codes standards RISC-V pour faciliter le débogage (ex. 0 pour saut non aligné, 2 pour instruction illégale, 3 pour EBREAK, 4 pour lecture non alignée, 6 pour écriture non alignée, 11 pour ECALL). FAIRE UN ENUM
+  //	- trap_pc (32 bits) : instruction ou le pc courant, basically pour log 
+  
+  // ON GELE TOUS LES REGISTRES AVEC GENRE ENABLED && trap (venant du registre trap du pipeline) et on met aussi if (!halted) surt toutes les logiques séquentielles (always_ff) du système.
+  
   
   
   
