@@ -1073,6 +1073,14 @@ endmodule
 package rv32_pipeline_pkg;
 
     // CONTROL TYPES
+    
+    typedef enum logic [1:0] {
+        PC_NEXT   = 2'd0,
+        PC_BRANCH = 2'd1,
+        PC_JALR   = 2'd2,
+        PC_TRAP   = 2'd3
+    } pc_sel_e;
+    
 
     typedef enum logic {
         ALU_A_RS1 = 1'b0,
@@ -1141,6 +1149,11 @@ package rv32_pipeline_pkg;
 
 
     
+    
+    typedef struct packed {
+        logic        valid;
+        logic [31:0] pc;
+    } pc_if_t;
     
     
     // IF -> ID
@@ -1238,12 +1251,27 @@ endpackage
 */ // CERTAINS DE CES ÉLÉMENTS DEVRAIENT SE TROUVER DANS LEPC REGISTER
     
     
+    
+module rvxi_pc_stage (
+    input  logic clk_i,
+    input  logic rst_i,
+
+    input  logic stall_i,
+    input  logic redirect_i,
+  
+    input  pc_sel_e pc_sel_i,
+  	input  logic [31:0] target_pc_i,
+
+    output pc_if_t pc_if_o
+);
+    
+    
+    
+    
+    
     // ajouter XLEN
 module rvxi_if_stage (
-	// idk en in
-  
-  	input [31:0] pc_i, // XLEN-1
-  
+  	input  pc_if_t pc_if_i,
   	output if_id_t if_id_o
 );
   
@@ -1603,7 +1631,15 @@ endmodule
     
 module hazard_detection_unit ( // pt raw_hasard_detection_unit
 	// prends les registres des étages
+  
+  	input pc_if_t pc_if_i,
+  
+      input if_id_t if_id_i,
+      input id_ex_t id_ex_i
 );
+  
+  
+  // il check si l'instruciton dans EX est un MEMREAD et si sa destination, rd, est identique a l'un des deux registres sources Rs1 ou Rs2 de l'instruction en ID
   
   
       
@@ -1630,6 +1666,9 @@ module rvxi_pipeline #(
   
   	logic [XLEN-1:0] pc_if_d, pc_if_q;
   
+  
+  	pc_if_t pc_if_q;
+  
     if_id_t  if_id_d,  if_id_q;
     id_ex_t  id_ex_d,  id_ex_q;
     ex_mem_t ex_mem_d, ex_mem_q;
@@ -1653,7 +1692,7 @@ module rvxi_pipeline #(
   
   
   	rvxi_if_stage u_if_stage (
-      	.pc_i(pc_if_q),
+      	.pc_if_i(pc_if_q),
     	.if_id_o(if_id_d)
 	);
   
