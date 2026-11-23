@@ -1760,21 +1760,49 @@ endmodule
                                         
        
                                         
-        
+             
                                         
                                         
                                         
-                                        
-module rvxi_bypass_management_unit #(
+module rvxi_bypass_management_unit #( // forwarding
 	parameter int unsigned XLEN
 ) ( 
-
+  	input id_ex_t  id_ex_i,
+	input ex_mem_t ex_mem_i,
+  	input mem_wb_t mem_wb_i,
+  
+  	output 
 
 );
     initial begin
    		assert (XLEN == 32 || XLEN == 64)
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
     end
+  
+  
+  
+  	logic ex_rs1_raw, ex_rs2_raw;
+  	
+  	rvxi_raw_detection_unit #(
+    	.XLEN(XLEN)
+    ) u_luh_detection_unit (
+        .rs1_i(if_id_i.rs1),
+        .rs2_i(if_id_i.rs2),
+
+        .rs1_en_i(if_id_i.uses_rs1),
+        .rs2_en_i(if_id_i.uses_rs2),
+
+      	.rd_i(id_ex_i.rd),
+        .rd_we_i(id_ex_i.reg_write & id_ex_i.valid & (id_ex_i.mem_op == mem_op_e::MEM_LOAD)),
+
+        .rs1_raw_hazard_o(ex_rs1_raw),
+        .rs2_raw_hazard_o(ex_rs2_raw)	
+    );
+  
+  
+  	// deux parties, une pour le forward id/mem et un pour le forward mem/wb
+  
+  	
   
   
 endmodule
