@@ -1075,10 +1075,10 @@ package rv32_pipeline_pkg;
     // CONTROL TYPES
     
     typedef enum logic [1:0] {
-        PC_NEXT   = 2'd0,
-        PC_BRANCH = 2'd1,
-        PC_JALR   = 2'd2,
-        PC_TRAP   = 2'd3
+        PC_NEXT   = 2'd0,  // PC + 4
+      	PC_BRANCH = 2'd1,  // branch target / JAL (pour choisir le target_pc)
+        PC_JALR   = 2'd2,  // JALR target (pour choisir le target_pc)
+        PC_TRAP   = 2'd3   // Exeeption / interrupt
     } pc_sel_e;
     
 
@@ -1149,40 +1149,40 @@ package rv32_pipeline_pkg;
 
     
     
-    
-    
+
     // régit par un système qui obtient cette struct et, lorsqu'il y a 1, il effectue l'opération ET REMET 0
     
     typedef struct packed {
-      // en gros, enable des registres inter-étages (1 = avance, 0 = stall/gel) C'EST POUR LES REGISTRER, PAS LES ÉTAGES
-      logic pc_en;
-      logic if_id_en;
-      logic id_ex_en;
-      logic ex_mem_en;
-      logic mem_wb_en;
+        // en gros, enable des registres inter-étages (1 = avance, 0 = stall/gel) C'EST POUR LES REGISTRER, PAS LES ÉTAGES
+      
+      	// potentiellement un autre registre pour le pré-pc
+      	// potentiellement aussi des signaux pour le reg file, imem, dmem... à voir... 
+      
+      	logic pc_if_en;
+        logic if_id_en;
+        logic id_ex_en;
+        logic ex_mem_en;
+        logic mem_wb_en;
 
-      // flushes (1 = force valid a 0 au prochain front d'horloge), c'est insérer une bulle
-      logic if_id_flush;
-      logic id_ex_flush;
-      logic ex_mem_flush;
+        // flushes (1 = force valid a 0 au prochain front d'horloge), c'est insérer une bulle
+        logic if_id_flush;
+        logic id_ex_flush;
+        logic ex_mem_flush;
 	} pipe_ctrl_t;
-    
-    // TODO: RELIER ces signaux aux signaux en_i des registres
 
 
-    
-    
+
+  
     
 
     // PC IN
     
  
     typedef struct packed {
-      logic        stall; // le stall n'a rien a faire ici, c'est le registre qui le contient, le pc_stage, il effectue la logique d'addition et feed le registre pc
-      logic        redirect;
-      pc_sel_e     pc_sel;
-      logic [31:0] target_pc;
-	} pc_ctrl_t;
+        pc_sel_e     pc_sel; // sel pour le mux, est NEXT PAR DÉFAUT
+      	logic [31:0] curr_pc; // c'est le pc courant du registre
+        logic [31:0] target_pc;  // l'adresse calculée par EX (pc_ex + imm ou rs1 + imm)
+    } pc_in_t;
     
     
     // PC -> IF
@@ -1293,14 +1293,14 @@ endpackage
 module rvxi_pc_stage # (
    	parameter int unsigned XLEN 
 ) (
-    input  logic clk_i,
-    input  logic rst_i,
-  
-  	input  pc_ctrl_t pc_ctrl_i,
+  	input  pc_in_t 	 pc_in_i,
     output pc_if_t   pc_if_o
 );
     
+  // ce module recoir le pc courant provenant du registre pcm
+  // et applique le comportement sélectionné (sel) à celui-ci.
   
+  // utiliser un adder, non le alu, pour additionner le pc+4 par exemple
   
     
 endmodule
@@ -1674,7 +1674,7 @@ endmodule
     
     
     
-module rvxi_raw_detection_unit #(
+    module rvxi_raw_detection_unit #(
 	parameter int unsigned XLEN
 ) (
 	input logic [$clog2(XLEN)-1:0] rs1_i,
@@ -1703,8 +1703,114 @@ endmodule
   
   
   
+    // ON NE PEUX PAS MODIFIER LES DONNÉES EN ENTRÉES, IL FAUT MODIFIER CELLES EN output. 
+	// une solution pourrait être d'envoyer les structures en input ET en output mais c'est moyen moyen
+	
+ 	// LA SOLUTION: déja, on commence par séparer le rvxi_hazard_management_unit en modules individuels pour chacunes des situations
+	// ensuite, on envoie UNIQUEMENT ce qui est nécessaire en entrée et on output uniquement ce qui change, ainsi, on connecte notre pipe_ctrl_i a ces entrées/sorties par exemple.
+                                        
+    /*
+        1. Étage ID : Load-Use Hazard Detection (Détection de dépendance Load-Use / Interlock)
+        2. Étage EX : Data Forwarding (Contournement de données) & Branch/Jump Resolution (Résolution de branchement / Control Hazard)
+        3. Étages MEM et WB : Forwarding Source Tracking (Suivi des sources de contournement) & Exception/Trap Handling (Gestion des déroutements)
+    */
+                                        
+                                        
+                                        
+                                        
+                                        
+module rvxi_interlock_management_unit #(
+	parameter int unsigned XLEN
+) ( 
+    input if_id_t if_id_i,
+    input id_ex_t id_ex_i,
+  
+  	output 		  pc_if_stall,
+  	output 		  if_id_stall
+
+);
+	initial begin
+          assert (XLEN == 32 || XLEN == 64)
+              else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+	end
+  
+  
+  	logic ex_rs1_raw, ex_rs2_raw;
+  	
+  	rvxi_raw_detection_unit #(
+    	.XLEN(XLEN)
+    ) u_luh_detection_unit (
+        .rs1_i(if_id_i.rs1),
+        .rs2_i(if_id_i.rs2),
+
+        .rs1_en_i(if_id_i.uses_rs1),
+        .rs2_en_i(if_id_i.uses_rs2),
+
+      	.rd_i(id_ex_i.rd),
+        .rd_we_i(id_ex_i.reg_write & id_ex_i.valid & (id_ex_i.mem_op == mem_op_e::MEM_LOAD)),
+
+        .rs1_raw_hazard_o(ex_rs1_raw),
+        .rs2_raw_hazard_o(ex_rs2_raw)	
+    );
+  
+  	assign pc_if_stall = ex_rs1_raw | ex_rs2_raw;
+	assign if_id_stall = pc_if_stall;
+  
+endmodule
+                                        
+       
+                                        
+        
+                                        
+                                        
+                                        
+                                        
+module rvxi_bypass_management_unit #(
+	parameter int unsigned XLEN
+) ( 
+
+
+);
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+    end
+  
+  
+endmodule
+                                        
+               
+                                        
+                                        
+                                        
+                                        
+                                        
+module rvxi_branch_management_unit #(
+	parameter int unsigned XLEN
+) ( 
     
+
+);
+  	initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
+  
+  
+	// gere les flushes et la redirection du PC lors des sauts, branchements ou exceptions
+
+  
+endmodule                                     
+
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
     
+                                        
+// deprecated, fonctionnel mais deprecated                              
 module rvxi_hazard_management_unit #(
 	parameter int unsigned XLEN
 ) ( 
@@ -1712,7 +1818,7 @@ module rvxi_hazard_management_unit #(
   
   	input pipe_ctrl_t pipe_ctrl_i,
   
-  	input pc_ctrl_t pc_ctrl_i, // pas certain qu'il soit vraiment utile ici 
+  	input pc_in_t 	pc_in_i,
   
   	input pc_if_t   pc_if_i,
     input if_id_t   if_id_i,
@@ -1758,9 +1864,7 @@ module rvxi_hazard_management_unit #(
   	always_comb begin // bloc pour le load_use_hazard
       
     	if (lu_raw_detected) begin
-          
-          	pc_ctrl_i.stall = '1; // LUI IL FAUT LE DELETER DE LA STRUCT, ALLER VOIR COMMENTAIRES
-          
+                    
           	pipe_ctrl_i.pc_en = '0; // on stall le registre pc (pas clair de la responsabilité du 
           	pipe_ctrl_i.if_id_en = '0; // stall le registre inter-etage
           
@@ -1821,15 +1925,21 @@ module rvxi_pipeline #(
   
   	// io
 );
+    
+  // pc_in_t
   
-  	logic [XLEN-1:0] pc_if_d, pc_if_q;
+  	pipe_ctrl_t pipe_ctrl;
+    // + une logique qui recoit le ctrl_pipeline en entrée et reset au front (ou pas, regarder, mais faut que ca reset en tous cas)
+   
   
+  	pc_in_t pc_in; // entrée dans le pc depuis le pc register
   
-  	pc_if_t pc_if_q;
-  
+  	pc_if_t  pc_if_d,  pc_if_q;
     if_id_t  if_id_d,  if_id_q;
+  
     id_ex_t  id_ex_d,  id_ex_q;
     ex_mem_t ex_mem_d, ex_mem_q;
+  
     mem_wb_t mem_wb_d, mem_wb_q;
   
   	logic [XLEN-1:0] wb_data_o; // potentiellement faire un struct
@@ -1848,6 +1958,41 @@ module rvxi_pipeline #(
   
   // PROCHAIN OBJECTIF, CONSTRUIRE UNE SRAM POUR LE IMEM et DMEM
   
+
+  
+  
+  
+  
+	always_comb begin
+        pc_in.curr_pc   = pc_if_q.pc;
+        pc_in.pc_sel    = pc_sel_e::PC_NEXT;
+        pc_in.target_pc = '0;
+    end
+  
+  
+  	// un genre de registre ou quelque chose qui permet de faire suivre le pc courant + les logics pc. (c'est le truc au dessus)
+  
+    rvxi_pc_stage u_pc_stage #(
+    	.XLEN(XLEN)
+    ) (
+      	.pc_in_i(pc_in),
+      	.pc_if_o(pc_if_d)
+    );
+
+  
+  
+     register #(
+     	.WIDTH($bits(if_id_t))
+     ) u_pc_if_register (
+     	.clk_i   (clk_i),
+     	.rst_n_i (rst_n_i),
+       	.en_i    (pipe_ctrl.pc_if_en),
+        .data_i  (pc_if_d),
+       	.data_o  (pc_if_q)
+     );
+  
+  
+  
   
   	rvxi_if_stage u_if_stage (
       	.pc_if_i(pc_if_q),
@@ -1861,7 +2006,7 @@ module rvxi_pipeline #(
     ) u_if_id_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i    (1'b1),
+      	.en_i    (pipe_ctrl.if_id_en),
         .data_i  (if_id_d),
         .data_o  (if_id_q)
     );
@@ -1880,10 +2025,25 @@ module rvxi_pipeline #(
     ) u_id_ex_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-        .en_i    (1'b1),
+      	.en_i    (pipe_ctrl.id_ex_en),
         .data_i  (id_ex_d),
         .data_o  (id_ex_q)
     );
+  
+  
+
+  	// load-use hazard detection et management unit
+  
+    rvxi_interlock_management_unit #(
+      	.XLEN(XLEN)
+    ) u_interlock_mu (
+        .if_id_i(if_id_q),
+        .id_ex_i(id_ex_q),
+        .pc_if_stall(pipe_ctrl.pc_if_en),
+        .if_id_stall(pipe_ctrl.if_id_en)
+    );
+
+  
 
  
   
@@ -1898,7 +2058,7 @@ module rvxi_pipeline #(
     ) u_ex_mem_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-        .en_i    (1'b1),
+      	.en_i    (pipe_ctrl.ex_mem_en),
         .data_i  (ex_mem_d),
         .data_o  (ex_mem_q)
     );
@@ -1915,7 +2075,7 @@ module rvxi_pipeline #(
     ) u_mem_wb_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-        .en_i    (1'b1),
+      	.en_i    (pipe_ctrl.mem_wb_en),
         .data_i  (mem_wb_d),
         .data_o  (mem_wb_q)
     );
