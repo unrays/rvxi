@@ -375,8 +375,8 @@ module riscv_nc_imm_gen #(
     output logic [XLEN-1:0] imm_o
 );
     initial begin
-      	assert (XLEN == 32 || XLEN == 64)
-          	else $fatal(1, "Unsupported XLEN");
+    	assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
     end
 
 
@@ -1147,8 +1147,45 @@ package rv32_pipeline_pkg;
         WB_PC4  = 2'd3
     } wb_sel_e;
 
+    
+    
+    
+    
+    // régit par un système qui obtient cette struct et, lorsqu'il y a 1, il effectue l'opération ET REMET 0
+    
+    typedef struct packed {
+      // en gros, enable des registres inter-étages (1 = avance, 0 = stall/gel) C'EST POUR LES REGISTRER, PAS LES ÉTAGES
+      logic pc_en;
+      logic if_id_en;
+      logic id_ex_en;
+      logic ex_mem_en;
+      logic mem_wb_en;
+
+      // flushes (1 = force valid a 0 au prochain front d'horloge), c'est insérer une bulle
+      logic if_id_flush;
+      logic id_ex_flush;
+      logic ex_mem_flush;
+	} pipe_ctrl_t;
+    
+    // TODO: RELIER ces signaux aux signaux en_i des registres
+
 
     
+    
+    
+
+    // PC IN
+    
+ 
+    typedef struct packed {
+      logic        stall; // le stall n'a rien a faire ici, c'est le registre qui le contient, le pc_stage, il effectue la logique d'addition et feed le registre pc
+      logic        redirect;
+      pc_sel_e     pc_sel;
+      logic [31:0] target_pc;
+	} pc_ctrl_t;
+    
+    
+    // PC -> IF
     
     typedef struct packed {
         logic        valid;
@@ -1252,25 +1289,30 @@ endpackage
     
     
     
-module rvxi_pc_stage (
+    
+module rvxi_pc_stage # (
+   	parameter int unsigned XLEN 
+) (
     input  logic clk_i,
     input  logic rst_i,
-
-    input  logic stall_i,
-    input  logic redirect_i,
   
-    input  pc_sel_e pc_sel_i,
-  	input  logic [31:0] target_pc_i,
-
-    output pc_if_t pc_if_o
+  	input  pc_ctrl_t pc_ctrl_i,
+    output pc_if_t   pc_if_o
 );
     
+  
+  
+    
+endmodule
     
     
     
     
-    // ajouter XLEN
-module rvxi_if_stage (
+    
+
+module rvxi_if_stage #(
+   	parameter int unsigned XLEN 
+) (
   	input  pc_if_t pc_if_i,
   	output if_id_t if_id_o
 );
@@ -1279,6 +1321,9 @@ module rvxi_if_stage (
   // ici on fetch l'instruction depuis instruction memory (le pseudo l1i)
   
 endmodule
+    
+    
+    
     
     
  
@@ -1624,23 +1669,136 @@ module rvxi_wb_stage #(
       
 endmodule
     
-    
-    
-    
-    
-    
-module hazard_detection_unit ( // pt raw_hasard_detection_unit
-	// prends les registres des étages
   
-  	input pc_if_t pc_if_i,
   
-      input if_id_t if_id_i,
-      input id_ex_t id_ex_i
+    
+    
+    
+module rvxi_raw_detection_unit #(
+	parameter int unsigned XLEN
+) (
+	input logic [$clog2(XLEN)-1:0] rs1_i,
+	input logic [$clog2(XLEN)-1:0] rs2_i,
+  
+  	input logic 				   rs1_en_i,
+  	input logic 				   rs2_en_i,
+  
+	input logic [$clog2(XLEN)-1:0] rd_i,
+  	input logic        			   rd_we_i,
+    
+  	output logic 				   rs1_raw_hazard_o,
+   	output logic 				   rs2_raw_hazard_o
+)
+    initial begin
+    	assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+    end
+  
+  	logic rd_nonzero_we = rd_we_i & (rd_i != 0);
+  
+  	rs1_raw_hazard_o = rd_nonzero_we & (rs1_en_i & (rs1_i == rd_i);
+  	rs2_raw_hazard_o = rd_nonzero_we & (rs2_en_i & (rs2_i == rd_i);
+                                        
+endmodule
+  
+  
+  
+    
+    
+module rvxi_hazard_management_unit #(
+	parameter int unsigned XLEN
+) ( 
+	// données provenant des registres inter-étages
+  
+  	input pipe_ctrl_t pipe_ctrl_i,
+  
+  	input pc_ctrl_t pc_ctrl_i, // pas certain qu'il soit vraiment utile ici 
+  
+  	input pc_if_t   pc_if_i,
+    input if_id_t   if_id_i,
+  
+    input id_ex_t   id_ex_i,
+  	input ex_mem_t  ex_mem_i,
+  
+  	input mem_wb_t  mem_wb_i
+  
+  // et output wb qui est écrit barebone dans le pipeline (même chose que le pc_crtl_t, pas certain qu'il soit utile)
 );
   
+  	// OK PLAN DE MATCH, CE MODULE NE SERT PAS UNIQUEMENT AU LOAD-USE RAW (stall), IL SERT AUSSI AU FORWARDING (alu_alu_raw se nomme il parait)
+  	
+    initial begin
+    	assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+    end
   
-  // il check si l'instruciton dans EX est un MEMREAD et si sa destination, rd, est identique a l'un des deux registres sources Rs1 ou Rs2 de l'instruction en ID
+  	
+  	logic ex_rs1_raw, ex_rs2_raw;
+  	
+  	rvxi_raw_detection_unit #(
+    	.XLEN(XLEN)
+    ) u_luh_detection_unit (
+        .rs1_i(id_ex_i.rs1),
+        .rs2_i(id_ex_i.rs2),
+
+        .rs1_en_i(id_ex_i.uses_rs1),
+        .rs2_en_i(id_ex_i.uses_rs2),
+
+        .rd_i(ex_mem_i.rd),
+        .rd_we_i(ex_mem_i.reg_write),
+
+        .rs1_raw_hazard_o(ex_rs1_raw),
+        .rs2_raw_hazard_o(ex_rs2_raw)	
+    );
   
+  	logic lu_raw_detected;
+    assign lu_raw_detected = ex_rs1_raw | ex_rs2_raw;
+
+  
+  	always_comb begin // bloc pour le load_use_hazard
+      
+    	if (lu_raw_detected) begin
+          
+          	pc_ctrl_i.stall = '1; // LUI IL FAUT LE DELETER DE LA STRUCT, ALLER VOIR COMMENTAIRES
+          
+          	pipe_ctrl_i.pc_en = '0; // on stall le registre pc (pas clair de la responsabilité du 
+          	pipe_ctrl_i.if_id_en = '0; // stall le registre inter-etage
+          
+          	pipe_ctrl_i.id_ex_flush = '1; // on insere une bulle dans le id/ex
+          
+          
+          // figer le registre if/id
+          	
+        
+        // stall (pc reste same, on perd 1 cycle)
+        // on envoie une bulle dans le prochain étage (valid = 0)
+        
+      	end  
+            
+    end
+      
+      
+      
+      
+      
+      
+      // ici, il faut effectuer les opérations si ya un raw de détecté
+      
+      //Donc, un load-use (stall) survient lorsqu'il y a une dépendance entre les étages IF/ID et ID/EX (après un LOAD), tandis que le forwarding intervient lorsqu'il y a une dépendance entre ID/EX et EX/MEM (ou MEM/WB).
+
+  
+ 
+  
+  
+    // il check si l'instruciton dans EX est un MEMREAD et si sa destination, rd, est identique a l'un des deux registres sources Rs1 ou Rs2 de l'instruction en ID (c'est le rvxi_raw_detection_unit)
+
+    
+  // ici, pt faire par exepmle une variable a 2 bit, [0/1, 0/1] qui contient les deux hazard checks, et qui pourrait servir de sel pour un mux4
+  
+  //logic raw_dependant
+  
+  
+	// logique combinatoire  
   
       
 endmodule
@@ -1864,8 +2022,9 @@ module rvxi_pipeline #(
 
   
   
-  
-  
+  // IMPORTANT
+  // Donc, un load-use (stall) survient lorsqu'il y a une dépendance entre les étages IF/ID et ID/EX (après un LOAD), tandis que le forwarding intervient lorsqu'il y a une dépendance entre ID/EX et EX/MEM (ou MEM/WB).
+
   
   
   
