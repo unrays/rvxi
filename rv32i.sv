@@ -1735,7 +1735,7 @@ module rvxi_interlock_management_unit #(
 	end
   
   
-  	logic ex_rs1_raw, ex_rs2_raw;
+  	logic id_rs1_raw, id_rs2_raw;
   	
   	rvxi_raw_detection_unit #(
     	.XLEN(XLEN)
@@ -1743,24 +1743,33 @@ module rvxi_interlock_management_unit #(
         .rs1_i(if_id_i.rs1),
         .rs2_i(if_id_i.rs2),
 
-        .rs1_en_i(if_id_i.uses_rs1),
-        .rs2_en_i(if_id_i.uses_rs2),
+      	.rs1_en_i(if_id_i.uses_rs1 & if_id_i.valid),
+        .rs2_en_i(if_id_i.uses_rs2 & if_id_i.valid),
 
       	.rd_i(id_ex_i.rd),
         .rd_we_i(id_ex_i.reg_write & id_ex_i.valid & (id_ex_i.mem_op == mem_op_e::MEM_LOAD)),
 
-        .rs1_raw_hazard_o(ex_rs1_raw),
-        .rs2_raw_hazard_o(ex_rs2_raw)	
+        .rs1_raw_hazard_o(id_rs1_raw),
+        .rs2_raw_hazard_o(id_rs2_raw)	
     );
   
-  	assign pc_if_stall = ex_rs1_raw | ex_rs2_raw;
+  	assign pc_if_stall = id_rs1_raw | id_rs2_raw;
 	assign if_id_stall = pc_if_stall;
   
 endmodule
                                         
        
                                         
-             
+        
+/*
+
+  • ex_rs1, ex_rs2 (5 bits chacun) : les registres sources de l'instruction en cours d'exécution (pour le forwarding).
+  • ex_rd (5 bits) : le registre destination de l'instruction dans EX (pour vérifier un load-use avec ID).
+  • ex_mem_read (1 bit) : indique si l'instruction dans EX est un LOAD (lw, lh, lb...).
+  • ex_valid (1 bit) : confirme que l'instruction dans EX est valide.
+  • ex_branch_taken / ex_jump (1 bit, ou un pc_sel_e calculé dans EX) : indique si l'instruction dans EX dévie le flux (BEQ pris, JAL, JALR).   
+      
+*/                                  
                                         
                                         
                                         
@@ -1771,8 +1780,8 @@ module rvxi_bypass_management_unit #( // forwarding
 	input ex_mem_t ex_mem_i,
   	input mem_wb_t mem_wb_i,
   
-  	output 
-
+  	output logic [XLEN-1:0] fwd_rs1_data_o,
+  	output logic [XLEN-1:0] fwd_rs2_data_o
 );
     initial begin
    		assert (XLEN == 32 || XLEN == 64)
@@ -1780,29 +1789,102 @@ module rvxi_bypass_management_unit #( // forwarding
     end
   
   
-  
-  	logic ex_rs1_raw, ex_rs2_raw;
+  	logic ex_mem_rs1_raw, ex_mem_rs2_raw;
   	
   	rvxi_raw_detection_unit #(
     	.XLEN(XLEN)
-    ) u_luh_detection_unit (
-        .rs1_i(if_id_i.rs1),
-        .rs2_i(if_id_i.rs2),
+    ) u_ex_mem_raw_unit (
+        .rs1_i(id_ex_i.rs1),
+        .rs2_i(id_ex_i.rs2),
 
-        .rs1_en_i(if_id_i.uses_rs1),
-        .rs2_en_i(if_id_i.uses_rs2),
+      	.rs1_en_i(id_ex_i.uses_rs1 & id_ex_i.valid),
+      	.rs2_en_i(id_ex_i.uses_rs2 & id_ex_i.valid),
 
-      	.rd_i(id_ex_i.rd),
-        .rd_we_i(id_ex_i.reg_write & id_ex_i.valid & (id_ex_i.mem_op == mem_op_e::MEM_LOAD)),
+      	.rd_i(ex_mem_i.rd),
+        .rd_we_i(ex_mem_i.reg_write & ex_mem_i.valid),
 
-        .rs1_raw_hazard_o(ex_rs1_raw),
-        .rs2_raw_hazard_o(ex_rs2_raw)	
+        .rs1_raw_hazard_o(ex_mem_rs1_raw),
+        .rs2_raw_hazard_o(ex_mem_rs2_raw)	
     );
+  
+  
+	logic mem_wb_rs1_raw, mem_wb_rs2_raw;
+  
+    rvxi_raw_detection_unit #(
+    	.XLEN(XLEN)
+    ) u_mem_wb_raw_unit (
+        .rs1_i(id_ex_i.rs1),
+        .rs2_i(id_ex_i.rs2),
+
+      	.rs1_en_i(id_ex_i.uses_rs1 & id_ex_i.valid),
+      	.rs2_en_i(id_ex_i.uses_rs2 & id_ex_i.valid),
+
+      	.rd_i(mem_wb_i.rd),
+        .rd_we_i(mem_wb_i.reg_write & mem_wb_i.valid),
+
+        .rs1_raw_hazard_o(mem_wb_rs1_raw),
+        .rs2_raw_hazard_o(mem_wb_rs2_raw)	
+    );
+  
+  
+  	// éventuellement remplacer les unique case par des mux ou autre.
+  // même chose pour les if dans la logique combinatoire (always_comb)
+  
+    always_comb begin
+        fwd_rs1_data_o = id_ex_i.rs1_data;
+    
+      	if (mem_wb_rs1_raw) fwd_rs1_data_o = mem_wb_i.wb_data;
+      
+      	if (ex_mem_rs1_raw) begin 
+        	unique case (ex_mem_i.wb_sel)
+          		WB_PC4:  fwd_rs1_data_o = ex_mem_i.pc_plus4;
+          		default: fwd_rs1_data_o = ex_mem_i.alu_result;
+      		endcase
+        end
+    end
+  
+  
+    always_comb begin
+        fwd_rs2_data_o = id_ex_i.rs2_data;
+    
+      	if (mem_wb_rs2_raw) fwd_rs2_data_o = mem_wb_i.wb_data;      
+   
+      	if (ex_mem_rs2_raw) begin 
+        	unique case (ex_mem_i.wb_sel)
+            	WB_PC4:  fwd_rs2_data_o = ex_mem_i.pc_plus4;
+                default: fwd_rs2_data_o = ex_mem_i.alu_result;
+        	endcase
+        end
+    end
+  	
+  
+  /*
+  
+  	unique case (ex_mem_i.wb_sel)
+        WB_PC4:  ex_mem_fwd_data = ex_mem_i.pc_plus4;
+        default: ex_mem_fwd_data = ex_mem_i.alu_result; // WB_ALU (et LUI/AUIPC)
+    endcase
+  
+  */
+
+  
+  // mux3 avec sel de 2 bit, 00, 01, 11
+  
+  // EX/MEM (prioritaire) > MEM/WB (secondaire) > ID/EX (valeur normale du banc de registres)
+  
   
   
   	// deux parties, une pour le forward id/mem et un pour le forward mem/wb
   
-  	
+  	// u_mem_wb_raw_unit	
+  
+  
+  
+  /*
+  	1. Détecteur 1 compare id_ex_i avec ex_mem_i (1 cycle d'écart).
+	2. Détecteur 2 compare id_ex_i avec mem_wb_i (2 cycles d'écart)
+  
+  */
   
   
 endmodule
@@ -2070,11 +2152,23 @@ module rvxi_pipeline #(
         .pc_if_stall(pipe_ctrl.pc_if_en),
         .if_id_stall(pipe_ctrl.if_id_en)
     );
+  
+  
+  
+  	// forwarding unit ou bypass de façon plus standard
+  
+    rvxi_bypass_management_unit #(
+      	.XLEN(XLEN)
+    ) u_bypass_mu (
+        .id_ex_i(id_ex_q),
+        .ex_mem_i(ex_mem_q),
+        .mem_wb_i(mem_wb_q),
+        .fwd_rs1_data_o(id_ex_q.rs1_data),
+        .fwd_rs2_data_o(id_ex_q.rs2_data)
+    );
 
   
-
  
-  
     rvxi_ex_stage u_ex_stage (
     	.id_ex_i  (id_ex_q),
     	.ex_mem_o (ex_mem_d)
