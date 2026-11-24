@@ -1899,6 +1899,13 @@ module rvxi_branch_management_unit #(
 	parameter int unsigned XLEN
 ) ( 
     
+  input id_ex_t id_ex_i,
+  
+  //input logic [XLEN-1:0] rs1
+  
+  output logic taken_o,
+  output logic misaligned_o,
+  output logic [XLEN-1:0] target_o
 
 );
   	initial begin
@@ -1906,9 +1913,63 @@ module rvxi_branch_management_unit #(
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
    	end
   
+  	// 3 modules, peut etre les séparer
+  	// en faite, oui, les séparer, les sous modules prennent des parametres génériques, comme rs1_data,
+    // et puis CE module est une facade qui permet de distribuer les taches depuis id_ex_i.
+  
+  
+  
+  
+  	// Branch Condition Evaluation
+  
+  
+  	logic beq_branch_en;
+  	// les autres...
+  
+  
+  
+  
+  	assign beq_branch_en = id_ex_i.rs1_data == id_ex_i.rs2_data;
+  
+    	// les foutre dans un mux...
+      // on peux faire un mux9 avec un sel de 4 bit, clog2(9) donne la même chose que clog2(16)
+  
+  	// Branch Target Generation
+  
+  
+  
+  
+  
+  
+  	// Target Alignment Validation
+  
+  
+  
+  
   
 	// gere les flushes et la redirection du PC lors des sauts, branchements ou exceptions
 
+  	// le branch unit est une branche parallele au reste du pipeline, il termine par communiquer avec le controlleur de pipeline FIN. 
+  
+  
+  /*
+  
+  	                 ┌───────────┐
+    BR_NONE  ────────┤ 0         │
+    BR_EQ    ────────┤ 1         │
+    BR_NE    ────────┤ 2         │
+    BR_LT    ────────┤ 3         │
+    BR_GE    ────────┤ 4  MUX    ├──── taken_o
+    BR_LTU   ────────┤ 5  9:1    │
+    BR_GEU   ────────┤ 6         │
+    BR_JAL   ────────┤ 7         │
+    BR_JALR  ────────┤ 8         │
+                     └─────┬─────┘
+                           │
+                      sel[3:0]
+  
+  */
+  
   
 endmodule                                     
 
@@ -2166,7 +2227,16 @@ module rvxi_pipeline #(
         .fwd_rs1_data_o(id_ex_q.rs1_data),
         .fwd_rs2_data_o(id_ex_q.rs2_data)
     );
+  
+  
+  
+    // le branch unit est une branche parallele au reste du pipeline, il termine par communiquer avec le controlleur de pipeline FIN. 
 
+
+  
+  
+  
+  
   
  
     rvxi_ex_stage u_ex_stage (
