@@ -1153,18 +1153,23 @@ package rv32_pipeline_pkg;
     // régit par un système qui obtient cette struct et, lorsqu'il y a 1, il effectue l'opération ET REMET 0
     
     typedef struct packed {
-        // en gros, enable des registres inter-étages (1 = avance, 0 = stall/gel) C'EST POUR LES REGISTRER, PAS LES ÉTAGES
+      	// en gros, enable des registres inter-étages (0 = avance, 1 = stall/gel) C'EST POUR LES REGISTRER, PAS LES ÉTAGES
       
       	// potentiellement un autre registre pour le pré-pc
       	// potentiellement aussi des signaux pour le reg file, imem, dmem... à voir... 
       
-      	logic pc_if_en;
-        logic if_id_en;
-        logic id_ex_en;
-        logic ex_mem_en;
-        logic mem_wb_en;
+      	logic stall_all;
+      
+      	logic pc_if_stall;
+        logic if_id_stall;
+        logic id_ex_stall;
+        logic ex_mem_stall;
+        logic mem_wb_stall;
 
         // flushes (1 = force valid a 0 au prochain front d'horloge), c'est insérer une bulle
+      
+      	logic flush_all;
+      
         logic if_id_flush;
         logic id_ex_flush;
         logic ex_mem_flush;
@@ -1725,8 +1730,9 @@ module rvxi_interlock_management_unit #(
     input if_id_t if_id_i,
     input id_ex_t id_ex_i,
   
-  	output 		  pc_if_stall,
-  	output 		  if_id_stall
+  	output pc_if_stall_o,
+  	output if_id_stall_o,
+  	output id_ex_flush_o
 
 );
 	initial begin
@@ -1756,6 +1762,8 @@ module rvxi_interlock_management_unit #(
   	assign pc_if_stall = id_rs1_raw | id_rs2_raw;
 	assign if_id_stall = pc_if_stall;
   
+  	assign id_ex_flush = pc_if_stall;
+    
 endmodule
                                         
        
@@ -1900,13 +1908,11 @@ module rvxi_branch_management_unit #(
 	parameter int unsigned XLEN
 ) ( 
     
-  input id_ex_t id_ex_i,
+  	input id_ex_t id_ex_i,
   
-  //input logic [XLEN-1:0] rs1
-  
-  output logic taken_o,
-  output logic misaligned_o,
-  output logic [XLEN-1:0] target_o
+    output logic taken_o,
+    output logic misaligned_o,
+    output logic [XLEN-1:0] target_o
 
 );
   	initial begin
@@ -2012,109 +2018,16 @@ endmodule
 
                                         
                                         
+                                             
+                                        
+module rvxi_pipeline      
+  
                                         
                                         
                                         
-                          
-    
                                         
-// deprecated, fonctionnel mais deprecated                              
-module rvxi_hazard_management_unit #(
-	parameter int unsigned XLEN
-) ( 
-	// données provenant des registres inter-étages
-  
-  	input pipe_ctrl_t pipe_ctrl_i,
-  
-  	input pc_in_t 	pc_in_i,
-  
-  	input pc_if_t   pc_if_i,
-    input if_id_t   if_id_i,
-  
-    input id_ex_t   id_ex_i,
-  	input ex_mem_t  ex_mem_i,
-  
-  	input mem_wb_t  mem_wb_i
-  
-  // et output wb qui est écrit barebone dans le pipeline (même chose que le pc_crtl_t, pas certain qu'il soit utile)
-);
-  
-  	// OK PLAN DE MATCH, CE MODULE NE SERT PAS UNIQUEMENT AU LOAD-USE RAW (stall), IL SERT AUSSI AU FORWARDING (alu_alu_raw se nomme il parait)
-  	
-    initial begin
-    	assert (XLEN == 32 || XLEN == 64)
-        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
-    end
-  
-  	
-  	logic ex_rs1_raw, ex_rs2_raw;
-  	
-  	rvxi_raw_detection_unit #(
-    	.XLEN(XLEN)
-    ) u_luh_detection_unit (
-        .rs1_i(id_ex_i.rs1),
-        .rs2_i(id_ex_i.rs2),
-
-        .rs1_en_i(id_ex_i.uses_rs1),
-        .rs2_en_i(id_ex_i.uses_rs2),
-
-        .rd_i(ex_mem_i.rd),
-        .rd_we_i(ex_mem_i.reg_write),
-
-        .rs1_raw_hazard_o(ex_rs1_raw),
-        .rs2_raw_hazard_o(ex_rs2_raw)	
-    );
-  
-  	logic lu_raw_detected;
-    assign lu_raw_detected = ex_rs1_raw | ex_rs2_raw;
-
-  
-  	always_comb begin // bloc pour le load_use_hazard
-      
-    	if (lu_raw_detected) begin
-                    
-          	pipe_ctrl_i.pc_en = '0; // on stall le registre pc (pas clair de la responsabilité du 
-          	pipe_ctrl_i.if_id_en = '0; // stall le registre inter-etage
-          
-          	pipe_ctrl_i.id_ex_flush = '1; // on insere une bulle dans le id/ex
-          
-          
-          // figer le registre if/id
-          	
-        
-        // stall (pc reste same, on perd 1 cycle)
-        // on envoie une bulle dans le prochain étage (valid = 0)
-        
-      	end  
-            
-    end
-      
-      
-      
-      
-      
-      
-      // ici, il faut effectuer les opérations si ya un raw de détecté
-      
-      //Donc, un load-use (stall) survient lorsqu'il y a une dépendance entre les étages IF/ID et ID/EX (après un LOAD), tandis que le forwarding intervient lorsqu'il y a une dépendance entre ID/EX et EX/MEM (ou MEM/WB).
-
-  
- 
-  
-  
-    // il check si l'instruciton dans EX est un MEMREAD et si sa destination, rd, est identique a l'un des deux registres sources Rs1 ou Rs2 de l'instruction en ID (c'est le rvxi_raw_detection_unit)
-
-    
-  // ici, pt faire par exepmle une variable a 2 bit, [0/1, 0/1] qui contient les deux hazard checks, et qui pourrait servir de sel pour un mux4
-  
-  //logic raw_dependant
-  
-  
-	// logique combinatoire  
-  
-      
-endmodule
-    
+                                        
+       
     
     
 // type de mémoires dans le cpu:
@@ -2190,11 +2103,11 @@ module rvxi_pipeline #(
   
   
      register #(
-     	.WIDTH($bits(if_id_t))
+       	.WIDTH($bits(if_id_q))
      ) u_pc_if_register (
      	.clk_i   (clk_i),
      	.rst_n_i (rst_n_i),
-       	.en_i    (pipe_ctrl.pc_if_en),
+       	.en_i	 (!(pipe_ctrl.pc_if_stall | pipe_ctrl.stall_all)),
         .data_i  (pc_if_d),
        	.data_o  (pc_if_q)
      );
@@ -2210,11 +2123,11 @@ module rvxi_pipeline #(
   
   
     register #(
-        .WIDTH($bits(if_id_t))
+      	.WIDTH($bits(if_id_q))
     ) u_if_id_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i    (pipe_ctrl.if_id_en),
+      	.en_i	 (!(pipe_ctrl.if_id_stall | pipe_ctrl.stall_all)),
         .data_i  (if_id_d),
         .data_o  (if_id_q)
     );
@@ -2229,11 +2142,11 @@ module rvxi_pipeline #(
   
     
     register #(
-        .WIDTH($bits(id_ex_t))
+      	.WIDTH($bits(id_ex_q))
     ) u_id_ex_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i    (pipe_ctrl.id_ex_en),
+      	.en_i	 (!(pipe_ctrl.id_ex_stall | pipe_ctrl.stall_all)),
         .data_i  (id_ex_d),
         .data_o  (id_ex_q)
     );
@@ -2247,9 +2160,12 @@ module rvxi_pipeline #(
     ) u_interlock_mu (
         .if_id_i(if_id_q),
         .id_ex_i(id_ex_q),
-        .pc_if_stall(pipe_ctrl.pc_if_en),
-        .if_id_stall(pipe_ctrl.if_id_en)
+      	.pc_if_stall_o(pipe_ctrl.pc_if_stall),
+      	.if_id_stall_o(pipe_ctrl.if_id_stall),
+      	.id_ex_flush(pipe_ctrl.id_ex_flush)
     );
+  
+  // faut ajouter le comportement relié à la logique de flush car pour l'instant, il se passe rien
   
   
   
@@ -2269,7 +2185,7 @@ module rvxi_pipeline #(
   
     // le branch unit est une branche parallele au reste du pipeline, il termine par communiquer avec le controlleur de pipeline FIN. 
 
-
+	// AJOUTER ET CONNECTER LE BRANCH_MANAGEMENT_UNIT ICI
   
   
   
@@ -2283,11 +2199,11 @@ module rvxi_pipeline #(
   
   
     register #(
-        .WIDTH($bits(ex_mem_t))
+      	.WIDTH($bits(ex_mem_q))
     ) u_ex_mem_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i    (pipe_ctrl.ex_mem_en),
+      	.en_i	 (!(pipe_ctrl.ex_mem_stall | pipe_ctrl.stall_all)),
         .data_i  (ex_mem_d),
         .data_o  (ex_mem_q)
     );
@@ -2300,11 +2216,11 @@ module rvxi_pipeline #(
 
 
     register #(
-        .WIDTH($bits(mem_wb_t))
+      	.WIDTH($bits(mem_wb_q))
     ) u_mem_wb_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i    (pipe_ctrl.mem_wb_en),
+      	.en_i	 (!(pipe_ctrl.mem_wb_stall | pipe_ctrl.stall_all)),
         .data_i  (mem_wb_d),
         .data_o  (mem_wb_q)
     );
