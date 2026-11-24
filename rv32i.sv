@@ -1173,9 +1173,57 @@ package rv32_pipeline_pkg;
         logic if_id_flush;
         logic id_ex_flush;
         logic ex_mem_flush;
-	} pipe_ctrl_t;
+    } pipe_ctrl_t; // DEPRECATED
+    
+    
+    
+    
+    /********/
+    
+    typedef struct packed {
+        logic stall_all;
+
+        logic pc_if_stall;
+        logic if_id_stall;
+        logic id_ex_stall;
+        logic ex_mem_stall;
+        logic mem_wb_stall;
+    } pipe_stall_ctrl_t;
 
 
+    typedef struct packed {
+        logic flush_all;
+        logic flush_frontend;
+
+        // logic pc_if_flush;
+        logic if_id_flush;
+        logic id_ex_flush;
+        logic ex_mem_flush;
+        logic mem_wb_flush;
+    } pipe_flush_ctrl_t;
+    
+    
+    /********/
+    
+    
+    typedef struct packed {
+        logic pc_if_en;
+        logic if_id_en;
+        logic id_ex_en;
+        logic ex_mem_en;
+        logic mem_wb_en;
+    } pipe_reg_en_t;
+    
+    
+    typedef struct packed {
+        logic if_id_valid;
+        logic id_ex_valid;
+        logic ex_mem_valid;
+        logic mem_wb_valid;
+    } pipe_instr_valid_t;
+
+    
+	/********/
 
   
     
@@ -2019,13 +2067,72 @@ endmodule
                                         
                                         
                                              
+ // faire un module similaure POUR LE STALL, oui, la logique fonctionne déja mais ici,
+ // on va néttoyer les choses, on fait un module qui output un signal de controle pour chacun des enable 
+ // des registres. il recoit les signaux genre stall_if_ex, stall_all, etc... et produit les signaux en sortie,
+ // par exepmle, au lieu de faire un OR dans les .en_i pour le _all, le unit recoir le all et met tous les signaux output a ON 
                                         
-module rvxi_pipeline      
+                                        
+                                 
+                                        
+module rvxi_pipeline_stall_unit (
+    input pipe_stall_ctrl_t pipe_stall_ctrl_i,
+
+    output logic pc_if_en_o,
+    output logic if_id_en_o,
+    output logic id_ex_en_o,
+    output logic ex_mem_en_o,
+    output logic mem_wb_en_o
+);
+
+    assign pc_if_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.stall_frontend | pipe_stall_ctrl_i.pc_if_stall);
+    assign if_id_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.stall_frontend | pipe_stall_ctrl_i.if_id_stall);
+    assign id_ex_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.id_ex_stall);
+    assign ex_mem_en_o = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.ex_mem_stall);
+    assign mem_wb_en_o = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.mem_wb_stall);
+
+endmodule
+         
+                                        
+                                        
+                                        
+                                        
+module rvxi_pipeline_flush_unit (
+    input pipe_flush_ctrl_t pipe_flush_ctrl_i,
+
+    input logic if_id_valid_i,
+    input logic id_ex_valid_i,
+    input logic ex_mem_valid_i,
+    input logic mem_wb_valid_i,
+
+    output pipe_instr_valid_t pipe_instr_valid_o
+);
+
+    assign pipe_instr_valid_o.if_id_valid = if_id_valid_i &
+        !(pipe_flush_ctrl_i.flush_all |
+          pipe_flush_ctrl_i.flush_frontend |
+          pipe_flush_ctrl_i.if_id_flush);
+
+    assign pipe_instr_valid_o.id_ex_valid = id_ex_valid_i &
+        !(pipe_flush_ctrl_i.flush_all |
+          pipe_flush_ctrl_i.flush_frontend |
+          pipe_flush_ctrl_i.id_ex_flush);
+
+    assign pipe_instr_valid_o.ex_mem_valid = ex_mem_valid_i &
+        !(pipe_flush_ctrl_i.flush_all |
+          pipe_flush_ctrl_i.ex_mem_flush);
+
+    assign pipe_instr_valid_o.mem_wb_valid = mem_wb_valid_i &
+        !(pipe_flush_ctrl_i.flush_all |
+          pipe_flush_ctrl_i.mem_wb_flush);
+
+endmodule
   
                                         
                                         
                                         
-                                        
+// j'ai une idée pour XLEN, mettre une constante globale représentant le choix actuel
+                                   
                                         
        
     
@@ -2049,19 +2156,49 @@ module rvxi_pipeline #(
     
   // pc_in_t
   
-  	pipe_ctrl_t pipe_ctrl;
+  	pipe_ctrl_t pipe_ctrl; // DEPRECATED, FAUT LE DELETE
     // + une logique qui recoit le ctrl_pipeline en entrée et reset au front (ou pas, regarder, mais faut que ca reset en tous cas)
+  
+  
+  
+  	pipe_reg_en_t pipe_reg_en;
+  	pipe_instr_valid_t pipe_instr_valid;
+  
+  	pipe_stall_ctrl_t pipe_stall_ctrl;
+  	pipe_flush_ctrl_t pipe_flush_ctrl;
+  
+  
    
   
   	pc_in_t pc_in; // entrée dans le pc depuis le pc register
   
-  	pc_if_t  pc_if_d,  pc_if_q;
-    if_id_t  if_id_d,  if_id_q;
   
-    id_ex_t  id_ex_d,  id_ex_q;
+    pc_if_t  pc_if_raw;
+  	pc_if_t  pc_if_d, pc_if_q;
+    pc_if_t  pc_if_resolved; // pas nécessaire
+  
+  
+    if_id_t  if_id_raw;
+    if_id_t  if_id_d, if_id_q;
+    if_id_t  if_id_resolved; // pas nécessaire
+
+  
+  	id_ex_t  id_ex_raw;
+    id_ex_t  id_ex_d, id_ex_q;
+  	id_ex_t  id_ex_resolved;
+  
+  
+    ex_mem_t ex_mem_raw;
     ex_mem_t ex_mem_d, ex_mem_q;
+    ex_mem_t ex_mem_resolved; // potentiellement pas nécessaire
+
   
+   	mem_wb_t mem_wb_raw;
     mem_wb_t mem_wb_d, mem_wb_q;
+   	mem_wb_t mem_wb_resolved; // semble pas nécessaire
+  
+  
+  
   
   	logic [XLEN-1:0] wb_data_o; // potentiellement faire un struct
   	logic [$clog2(XLEN)-1:0] wb_rd_o;
@@ -2079,9 +2216,34 @@ module rvxi_pipeline #(
   
   // PROCHAIN OBJECTIF, CONSTRUIRE UNE SRAM POUR LE IMEM et DMEM
   
+  
+  
+
+    rvxi_pipeline_stall_unit u_pipeline_stall_unit (
+        .pipe_stall_ctrl_i (pipe_stall_ctrl),
+
+        .pc_if_en_o        (pipe_reg_en.pc_if_en),
+        .if_id_en_o        (pipe_reg_en.if_id_en),
+        .id_ex_en_o        (pipe_reg_en.id_ex_en),
+        .ex_mem_en_o       (pipe_reg_en.ex_mem_en),
+        .mem_wb_en_o       (pipe_reg_en.mem_wb_en)
+    );
+  
+  
+  	rvxi_pipeline_flush_unit u_pipeline_flush_unit (
+        .pipe_flush_ctrl_i (pipe_flush_ctrl),
+
+        .if_id_valid_i     (if_id_raw.valid),
+        .id_ex_valid_i     (id_ex_raw.valid),
+        .ex_mem_valid_i    (ex_mem_raw.valid),
+        .mem_wb_valid_i    (mem_wb_raw.valid),
+
+        .pipe_instr_valid_o(pipe_instr_valid)
+    );
+  
 
   
-  
+  	/**************************************************************************/
   
   
 	always_comb begin
@@ -2097,29 +2259,48 @@ module rvxi_pipeline #(
     	.XLEN(XLEN)
     ) (
       	.pc_in_i(pc_in),
-      	.pc_if_o(pc_if_d)
+      	.pc_if_o(pc_if_raw)
     );
 
   
+  	/**************************************************************************/
+  
+  	// PC/IF
+  
+  
+     always_comb begin
+     	pc_if_d = pc_if_raw;
+     end
+  
   
      register #(
-       	.WIDTH($bits(if_id_q))
+       	.WIDTH($bits(pc_if_q))
      ) u_pc_if_register (
      	.clk_i   (clk_i),
      	.rst_n_i (rst_n_i),
-       	.en_i	 (!(pipe_ctrl.pc_if_stall | pipe_ctrl.stall_all)),
+       	.en_i	 (pipe_reg_en.pc_if_en),
         .data_i  (pc_if_d),
        	.data_o  (pc_if_q)
      );
   
   
-  
-  
   	rvxi_if_stage u_if_stage (
       	.pc_if_i(pc_if_q),
-    	.if_id_o(if_id_d)
+    	.if_id_o(if_id_raw)
 	);
   
+  
+  
+  
+  	/**************************************************************************/
+  
+  	// IF/ID
+  
+  
+    always_comb begin
+        if_id_d = if_id_raw;
+        if_id_d.valid = pipe_instr_valid.if_id_valid;
+    end
   
   
     register #(
@@ -2127,18 +2308,28 @@ module rvxi_pipeline #(
     ) u_if_id_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i	 (!(pipe_ctrl.if_id_stall | pipe_ctrl.stall_all)),
+      	.en_i	 (pipe_reg_en.if_id_en)
         .data_i  (if_id_d),
         .data_o  (if_id_q)
     );
- 
+  
   
   	rvxi_id_stage u_id_stage (
-    	.id_ex_i  (if_id_q),
-    	.ex_mem_o (id_ex_d)
+    	.if_id_i  (if_id_q),
+      	.id_ex_o  (id_ex_raw) // on le sort en _raw pour initier le process à 4 étapes, faire de même partout
 	);
- 
   
+  
+  
+  	/**************************************************************************/
+
+ 	// ID/EX
+  
+  	
+    always_comb begin
+        id_ex_d = id_ex_raw;
+        id_ex_d.valid = pipe_instr_valid.id_ex_valid;
+    end
   
     
     register #(
@@ -2146,7 +2337,7 @@ module rvxi_pipeline #(
     ) u_id_ex_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i	 (!(pipe_ctrl.id_ex_stall | pipe_ctrl.stall_all)),
+      	.en_i	 (pipe_reg_en.id_ex_en),
         .data_i  (id_ex_d),
         .data_o  (id_ex_q)
     );
@@ -2154,48 +2345,82 @@ module rvxi_pipeline #(
   
 
   	// load-use hazard detection et management unit
-  
     rvxi_interlock_management_unit #(
       	.XLEN(XLEN)
     ) u_interlock_mu (
         .if_id_i(if_id_q),
-        .id_ex_i(id_ex_q),
+      	.id_ex_i(id_ex_q), // good
       	.pc_if_stall_o(pipe_ctrl.pc_if_stall),
       	.if_id_stall_o(pipe_ctrl.if_id_stall),
       	.id_ex_flush(pipe_ctrl.id_ex_flush)
     );
   
-  // faut ajouter le comportement relié à la logique de flush car pour l'instant, il se passe rien
+  
+  	logic [XLEN-1:0] rs1_fwd;
+  	logic [XLEN-1:0] rs2_fwd;
   
   
-  
-  	// forwarding unit ou bypass de façon plus standard
-  
+    // forwarding unit ou bypass de façon plus standard..
     rvxi_bypass_management_unit #(
       	.XLEN(XLEN)
     ) u_bypass_mu (
-        .id_ex_i(id_ex_q),
+     	.id_ex_i(id_ex_q),
         .ex_mem_i(ex_mem_q),
         .mem_wb_i(mem_wb_q),
-        .fwd_rs1_data_o(id_ex_q.rs1_data),
-        .fwd_rs2_data_o(id_ex_q.rs2_data)
+        .fwd_rs1_data_o(rs1_fwd),
+        .fwd_rs2_data_o(rs2_fwd)
     );
+    
   
+    always_comb begin
+    	id_ex_resolved = id_ex_q;
+
+        id_ex_resolved.rs1_data = rs1_fwd;
+        id_ex_resolved.rs2_data = rs2_fwd;
+ 	end
+  
+  
+    rvxi_ex_stage u_ex_stage (
+    	.id_ex_i  (id_ex_resolved),
+      	.ex_mem_o (ex_mem_raw)
+	);
+  
+  
+  	// TODO: brancher le branch_unit avec id_ex_resolved comme source
+  
+  
+  	/**************************************************************************/
+  
+  
+  
+  // faut ajouter le comportement relié à la logique de flush car pour l'instant, il se passe rien
+  // faire un module qui permet d'appliquer les buller sur l'entiereté du pipeline
+  
+  
+  
+  
+
   
   
     // le branch unit est une branche parallele au reste du pipeline, il termine par communiquer avec le controlleur de pipeline FIN. 
 
+  
+  	// JE SUIS RENDU ICI !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 	// AJOUTER ET CONNECTER LE BRANCH_MANAGEMENT_UNIT ICI
   
   
   
   
   
- 
-    rvxi_ex_stage u_ex_stage (
-    	.id_ex_i  (id_ex_q),
-    	.ex_mem_o (ex_mem_d)
-	);
+	/**************************************************************************/
+  
+  	// EX/MEM
+  
+  
+    always_comb begin
+        ex_mem_d = ex_mem_raw;
+        ex_mem_d.valid = pipe_instr_valid.ex_mem_valid;
+    end
   
   
     register #(
@@ -2203,7 +2428,7 @@ module rvxi_pipeline #(
     ) u_ex_mem_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i	 (!(pipe_ctrl.ex_mem_stall | pipe_ctrl.stall_all)),
+      	.en_i	 (pipe_reg_en.ex_mem_en),
         .data_i  (ex_mem_d),
         .data_o  (ex_mem_q)
     );
@@ -2211,16 +2436,27 @@ module rvxi_pipeline #(
 
     rvxi_mem_stage u_mem_stage (
         .ex_mem_i (ex_mem_q),
-        .mem_wb_o (mem_wb_d)
+      	.mem_wb_o (mem_wb_raw)
     );
+  
+  
+  	/**************************************************************************/
+  
+  	// MEM/WB
 
+  
+    always_comb begin
+        mem_wb_d = mem_wb_raw;
+        mem_wb_d.valid = pipe_instr_valid.mem_wb_valid;
+    end
+  
 
     register #(
       	.WIDTH($bits(mem_wb_q))
     ) u_mem_wb_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i	 (!(pipe_ctrl.mem_wb_stall | pipe_ctrl.stall_all)),
+      	.en_i	 (pipe_reg_en.mem_wb_en),
         .data_i  (mem_wb_d),
         .data_o  (mem_wb_q)
     );
@@ -2236,9 +2472,9 @@ module rvxi_pipeline #(
     );
 
 
+  	/**************************************************************************/
   
-  
-  
+  	// le reste, à voir
   
   
   	// ON APPEL LE REGISTER FILE UNE SEULE FOIS EN BAS ICI POUR LE IF ET WB EN MÊME TEMPS
