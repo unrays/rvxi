@@ -1391,26 +1391,15 @@ endpackage
 
 /*************************************************/
     
-    
-/*
-	input logic clk_i,
-    input logic rst_n_i,
-  
-  	input logic stall_i,
-  	input logic redirect_i,
-  
-  	input logic [31:0] redirect_pc_i, // XLEN-1
 
-*/ // CERTAINS DE CES ÉLÉMENTS DEVRAIENT SE TROUVER DANS LEPC REGISTER
-    
     
     
     
 module rvxi_pc_stage #(
    	parameter int unsigned XLEN 
 ) (
-  	input  pc_in_t 	 pc_in_i,
-    output pc_if_t   pc_if_o
+  	input  pc_in_t pc_in_i,
+    output pc_if_t pc_if_o
 );
   
     initial begin
@@ -1418,17 +1407,30 @@ module rvxi_pc_stage #(
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
    	end
   
-   // pas vraiment grand chose a forward vers pc_if_o
   
-    // LITTERALEMENT JUSTE UN MUX DE SÉLECTION.
+  	assign pc_if_o.valid = '1;
+  	assign pc_if_o.exception = '0;
+  
+    logic [XLEN-1:0] pc_plus_4;
+    assign pc_plus_4 = pc_in_i.curr_pc + 4;  
+  
+  
+  	logic [XLEN-1:0] pc_target_mux_bus [2];
 
+    assign pc_target_mux_bus = '{
+        pc_plus_4,
+        pc_in_i.target_pc
+    };
+  
+  	mux_nto1 #(
+      	.NB_IN($size(pc_target_mux_bus)),
+      	.DATA_WIDTH(XLEN)
+    ) u_pc_target_mux (
+      	.sel_i(pc_in_i.pc_sel),
+      	.data_i(pc_target_mux_bus),
+      	.data_o(pc_if_o.pc)
+    );
 
-    // ce module recoir le pc courant provenant du registre pcm
-    // et applique le comportement sélectionné (sel) à celui-ci.
-
-    // utiliser un adder, non le alu, pour additionner le pc+4 par exemple
-
-    
 endmodule
     
     
