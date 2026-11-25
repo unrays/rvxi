@@ -1074,12 +1074,55 @@ package rv32_pipeline_pkg;
 
     // CONTROL TYPES
     
+    
+    typedef enum logic [4:0] {
+        EXC_INSTR_ADDR_MISALIGNED = 5'd0,
+        EXC_INSTR_ACCESS_FAULT    = 5'd1,
+        EXC_ILLEGAL_INSTR         = 5'd2,
+        EXC_BREAKPOINT            = 5'd3,
+        EXC_LOAD_ADDR_MISALIGNED  = 5'd4,
+        EXC_LOAD_ACCESS_FAULT     = 5'd5,
+        EXC_STORE_ADDR_MISALIGNED = 5'd6,
+        EXC_STORE_ACCESS_FAULT    = 5'd7,
+        EXC_ECALL_U_MODE          = 5'd8,
+        EXC_ECALL_S_MODE          = 5'd9,
+        EXC_ECALL_M_MODE          = 5'd11,
+        EXC_INSTR_PAGE_FAULT      = 5'd12,
+        EXC_LOAD_PAGE_FAULT       = 5'd13,
+        EXC_STORE_PAGE_FAULT      = 5'd15,
+        EXC_SOFTWARE_CHECK        = 5'd18,
+        EXC_HARDWARE_ERROR        = 5'd19
+    } exception_code_e;
+
+    
+    
+/*
+	// pas utile en RV32I
+    typedef enum logic [4:0] {
+        INT_SUPERVISOR_SOFTWARE   = 5'd1,
+        INT_MACHINE_SOFTWARE      = 5'd3,
+        INT_SUPERVISOR_TIMER      = 5'd5,
+        INT_MACHINE_TIMER         = 5'd7,
+        INT_SUPERVISOR_EXTERNAL   = 5'd9,
+        INT_MACHINE_EXTERNAL      = 5'd11
+    } interrupt_code_e;
+*/
+    
+    
+/*    
     typedef enum logic [1:0] {
         PC_NEXT   = 2'd0,  // PC + 4
       	PC_BRANCH = 2'd1,  // branch target / JAL (pour choisir le target_pc)
         PC_JALR   = 2'd2,  // JALR target (pour choisir le target_pc)
         PC_TRAP   = 2'd3   // Exeeption / interrupt
     } pc_sel_e;
+*/
+    
+    typedef enum logic [1:0] {
+        PC_NEXT   = 2'd0, // PC + 4
+        PC_TARGET = 2'd1, // choisir le target_pc
+    } pc_sel_e;
+
     
 
     typedef enum logic {
@@ -1146,6 +1189,14 @@ package rv32_pipeline_pkg;
         WB_MEM  = 2'd2,
         WB_PC4  = 2'd3
     } wb_sel_e;
+    
+    
+    
+    typedef struct packed {
+        logic            valid;
+        exception_code_e cause;
+        logic [31:0]     tval;
+    } exception_info_t;
 
     
     
@@ -1243,6 +1294,8 @@ package rv32_pipeline_pkg;
     typedef struct packed {
         logic        valid;
         logic [31:0] pc;
+      
+        exception_info_t exception;
     } pc_if_t;
     
     
@@ -1252,6 +1305,8 @@ package rv32_pipeline_pkg;
         logic        valid;
         logic [31:0] pc;
         logic [31:0] instr;
+      
+        exception_info_t exception;
     } if_id_t;
 
 
@@ -1271,7 +1326,7 @@ package rv32_pipeline_pkg;
         logic        uses_rs2;
 
         logic [31:0] rs1_data;
-        logic [31:0] rs2_data;
+      	logic [31:0] rs2_data; // lu dans register file
         logic [31:0] imm;
 
         alu_a_sel_e  alu_a_sel;
@@ -1285,16 +1340,18 @@ package rv32_pipeline_pkg;
 
         logic        reg_write;
         wb_sel_e     wb_sel;
+      
+        exception_info_t exception;
     } id_ex_t;
 
 
     // EX -> MEM
 
-    typedef struct packed {
+	typedef struct packed {
         logic        valid;
 
         logic [31:0] pc;
-        logic [31:0] instr;
+      	logic [31:0] instr; // maybe redondant encore
 
         logic [31:0] alu_result;
         logic [31:0] store_data;
@@ -1307,12 +1364,14 @@ package rv32_pipeline_pkg;
 
         logic        reg_write;
         wb_sel_e     wb_sel;
+      
+        exception_info_t exception;
     } ex_mem_t;
 
 
     // MEM -> WB
 
-    typedef struct packed {
+	typedef struct packed {
         logic        valid;
 
         logic [31:0] pc;
@@ -1322,7 +1381,11 @@ package rv32_pipeline_pkg;
         logic [4:0]  rd;
 
         logic        reg_write;
+      
+        exception_info_t exception;
     } mem_wb_t;
+    
+    // a la fin, après le wb, au commit, un module exception manager gère l'exception voyagée
 
 endpackage
 
@@ -1343,18 +1406,28 @@ endpackage
     
     
     
-module rvxi_pc_stage # (
+module rvxi_pc_stage #(
    	parameter int unsigned XLEN 
 ) (
   	input  pc_in_t 	 pc_in_i,
     output pc_if_t   pc_if_o
 );
-    
-  // ce module recoir le pc courant provenant du registre pcm
-  // et applique le comportement sélectionné (sel) à celui-ci.
   
-  // utiliser un adder, non le alu, pour additionner le pc+4 par exemple
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
   
+   // pas vraiment grand chose a forward vers pc_if_o
+  
+    // LITTERALEMENT JUSTE UN MUX DE SÉLECTION.
+
+
+    // ce module recoir le pc courant provenant du registre pcm
+    // et applique le comportement sélectionné (sel) à celui-ci.
+
+    // utiliser un adder, non le alu, pour additionner le pc+4 par exemple
+
     
 endmodule
     
@@ -1370,8 +1443,21 @@ module rvxi_if_stage #(
   	output if_id_t if_id_o
 );
   
-  // on recoit le pc updaté, si c'est stall, en théorie, il devrait être le même qu'au dernier front
-  // ici on fetch l'instruction depuis instruction memory (le pseudo l1i)
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
+  
+  	assign if_id_o.valid = pc_if_i.valid;
+  	assign if_id_o.exception = pc_if_i.exception;
+  
+  	assign if_id_o.pc = pc_if_i.pc;
+  
+  
+  
+  
+    // on recoit le pc updaté, si c'est stall, en théorie, il devrait être le même qu'au dernier front
+    // ici on fetch l'instruction depuis instruction memory (le pseudo l1i)
   
 endmodule
     
@@ -1380,25 +1466,33 @@ endmodule
     
     
  
-module riscv_id_stage (
+module rv32i_id_stage (
     input  if_id_t if_id_i,
 	output id_ex_t id_ex_o
 );
   
-  opcode_e instr_op_code;
-  assign instr_op_code = if_id_i.instr[6:0];
+  	assign id_ex_o.valid     = if_id_i.valid;
+  	assign id_ex_o.exception = if_id_i.exception;
+  
+    assign id_ex_o.pc    = if_id_i.pc;
+    assign id_ex_o.instr = if_id_i.instr;
   
   
-  // mettre la logique de précalcul des imm ici, mais pas dans always_comb
   
-  logic [31:0] imm_i;
-  logic [31:0] imm_s;
-  logic [31:0] imm_b;
-  logic [31:0] imm_u;
-  logic [31:0] imm_j;
+    opcode_e instr_op_code;
+    assign instr_op_code = if_id_i.instr[6:0];
+
+  
+    // mettre la logique de précalcul des imm ici, mais pas dans always_comb
+
+    logic [31:0] imm_i;
+    logic [31:0] imm_s;
+    logic [31:0] imm_b;
+    logic [31:0] imm_u;
+    logic [31:0] imm_j;
   
   
-  // genre faire un module qui permet de savoir quel
+  	// genre faire un module qui permet de savoir quel
   
   
 	always_comb begin
@@ -1435,6 +1529,8 @@ module riscv_id_stage (
               
               id_ex_o.reg_write = '1;
               id_ex_o.wb_sel = wb_sel_e::WB_MEM;
+              
+              id_ex_o.exception = '0;
             
             end
           
@@ -1460,6 +1556,8 @@ module riscv_id_stage (
               
               id_ex_o.reg_write = '0;
               id_ex_o.wb_sel = wb_sel_e::WB_NONE;
+              
+              id_ex_o.exception = '0;
 
             end
           
@@ -1574,20 +1672,33 @@ endmodule
     
     
     
-// faut mettre XLEN 
-module rvxi_ex_stage ( // nommer rvxi et nn riscv
+
+module rvxi_ex_stage #(
+	parameter int unsigned XLEN 
+) (
     input  id_ex_t id_ex_i,
-	output ex_mem_t ex_mem_o // mettre .xlen
+	output ex_mem_t ex_mem_o
 );
   
-  // la partie forwarding
-  
-    assign ex_mem_o.valid = id_ex_i.valid; // pour l'instant, on le hardcode mais ya logique par exemple hazard detection unit
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
 
-    assign ex_mem_o.pc = id_ex_i.pc;
+ 
+  
+    assign ex_mem_o.valid 	  = id_ex_i.valid;
+    assign ex_mem_o.exception = id_ex_i.exception;
+
+    assign ex_mem_o.pc 	  	  = id_ex_i.pc;
+  	assign ex_mem_o.instr 	  = id_ex_i.instr;
+  
+  	assign ex_mem_o.rd 	      = id_ex_i.rd;
+  
+  
 
     rvxi_alu #(
-      .XLEN(32) // le mettre configurable
+      .XLEN(XLEN) // le mettre configurable
     ) u_pc_plus4_alu (
       .op_i(alu_op_e::ALU_ADD),
       .operand_a_i(id_ex_i.pc),
@@ -1598,7 +1709,7 @@ module rvxi_ex_stage ( // nommer rvxi et nn riscv
 
     // rd et store data, ce deuxieme necessitera probablement un switch pour check si c'est un instruction STORE	
 
-    assign ex_mem_o.mem_op 	 = id_ex_i.mem_op;
+    assign ex_mem_o.mem_op 	   = id_ex_i.mem_op;
     assign ex_mem_o.mem_funct3 = id_ex_i.mem_funct3;
 
     assign ex_mem_o.reg_write = id_ex_i.reg_write;
@@ -1607,14 +1718,14 @@ module rvxi_ex_stage ( // nommer rvxi et nn riscv
 
     // sélection de l'opérande a 
 
-    logic [31:0] alu_operand_a;
+  	logic [XLEN-1:0] alu_operand_a;
 
-    logic [31:0] a_sel_mux_bus [2];
+  	logic [XLEN-1:0] a_sel_mux_bus [2];
     assign a_sel_mux_bus = '{id_ex_i.rs1_data, id_ex_i.pc};
 
     mux_nto1 #(
       .NB_IN(2),
-      .DATA_WIDTH(32)
+      .DATA_WIDTH(XLEN)
     ) u_a_mux (
       .sel_i(id_ex_i.alu_a_sel),
       .data_i(a_sel_mux_bus),
@@ -1625,21 +1736,21 @@ module rvxi_ex_stage ( // nommer rvxi et nn riscv
     // selection de l'operande b
 
 
-    logic [31:0] alu_operand_b;
+  	logic [XLEN-1:0] alu_operand_b;
 
-    logic [31:0] b_sel_mux_bus [2];
+    logic [XLEN-1:0] b_sel_mux_bus [2];
     assign b_sel_mux_bus = '{id_ex_i.rs2_data, id_ex_i.imm};
 
     mux_nto1 #(
       .NB_IN(2),
-      .DATA_WIDTH(32)
+      .DATA_WIDTH(XLEN)
     ) u_a_mux (
       .sel_i(id_ex_i.alu_b_sel),
       .data_i(b_sel_mux_bus),
       .data_o(alu_operand_b)
     );
 
-    // le forwarding se passe ici
+  // le forwarding se passe ici (NON FINALEMENT, DANS LE PIPELINE!)
 
 
     // Hazard Detection Unit DANS LE ID
@@ -1650,9 +1761,9 @@ module rvxi_ex_stage ( // nommer rvxi et nn riscv
 
 
 
-
+	// ICI I GUESS QU'IL FAUDRAIT UTILISER UN ADDER, UN MODULE MINIMAL PERMETTANT D'EFFECTUER ADDITION
     rvxi_alu #(
-      .XLEN(32) // le mettre configurable
+      .XLEN(XLEN) // le mettre configurable
     ) u_op_alu (
       .op_i(id_ex_i.alu_op),
       .operand_a_i(alu_operand_a),
@@ -1686,10 +1797,30 @@ endmodule
     
     
 // XLEN
-module rvxi_mem_stage (
+module rvxi_mem_stage #(
+	parameter int unsigned XLEN  
+) (
     input  ex_mem_t ex_mem_i,
   	output mem_wb_t mem_wb_o
 );
+  
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
+  
+  
+    assign mem_wb_o.valid = ex_mem_i.valid;
+    assign mem_wb_o.exception = ex_mem_i.exception;
+
+    assign mem_wb_o.pc = ex_mem_i.pc;
+    assign mem_wb_o.instr = ex_mem_i.instr;
+  
+  	assign mem_wb_o.rd = ex_mem_i.rd;
+  	assign mem_wb_o.reg_write = ex_mem_i.reg_write;
+  
+  	// reste a assigner wb_data avec la logique j'imagine
+  
   
   // dans le fond ici c'est la même logique, on ne fait que passer les arguments
   // comme dans le WB. L'accès à la DMEM se fera à l'extérieur, dans le pipeline.
@@ -2169,8 +2300,8 @@ module rvxi_pipeline #(
   
   
    
-  
-  	pc_in_t pc_in; // entrée dans le pc depuis le pc register
+  	pc_in_t pc_in_raw;
+  	pc_in_t pc_in_d; // entrée dans le pc depuis le pc register
   
   
     pc_if_t  pc_if_raw;
@@ -2210,6 +2341,8 @@ module rvxi_pipeline #(
 	// et c'est ç partir de lui que par exemple le hazard detection unit coordonne un stall par exepmle
   	// donc on passe le pc register au hazard.
   
+  
+  
   	// in  -> pc_if_d
   	// out -> pc_if_q
   
@@ -2245,11 +2378,11 @@ module rvxi_pipeline #(
   
   	/**************************************************************************/
   
-  
+  	// premier producteur du pc_in
 	always_comb begin
-        pc_in.curr_pc   = pc_if_q.pc;
-        pc_in.pc_sel    = pc_sel_e::PC_NEXT;
-        pc_in.target_pc = '0;
+        pc_in_raw.curr_pc   = pc_if_q.pc;
+        pc_in_raw.pc_sel    = pc_sel_e::PC_NEXT;
+        pc_in_raw.target_pc = '0;
     end
   
   
@@ -2258,7 +2391,7 @@ module rvxi_pipeline #(
     rvxi_pc_stage u_pc_stage #(
     	.XLEN(XLEN)
     ) (
-      	.pc_in_i(pc_in),
+      	.pc_in_i(pc_in_d),
       	.pc_if_o(pc_if_raw)
     );
 
@@ -2284,7 +2417,9 @@ module rvxi_pipeline #(
      );
   
   
-  	rvxi_if_stage u_if_stage (
+    rvxi_if_stage #(
+      	;XLEN(XLEN)
+    ) u_if_stage (
       	.pc_if_i(pc_if_q),
     	.if_id_o(if_id_raw)
 	);
@@ -2308,13 +2443,13 @@ module rvxi_pipeline #(
     ) u_if_id_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
-      	.en_i	 (pipe_reg_en.if_id_en)
+      	.en_i	 (pipe_reg_en.if_id_en),
         .data_i  (if_id_d),
         .data_o  (if_id_q)
     );
   
   
-  	rvxi_id_stage u_id_stage (
+  	rv32i_id_stage u_id_stage (
     	.if_id_i  (if_id_q),
       	.id_ex_o  (id_ex_raw) // on le sort en _raw pour initier le process à 4 étapes, faire de même partout
 	);
@@ -2349,18 +2484,19 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_interlock_mu (
         .if_id_i(if_id_q),
-      	.id_ex_i(id_ex_q), // good
+      	.id_ex_i(id_ex_q),
       	.pc_if_stall_o(pipe_ctrl.pc_if_stall),
       	.if_id_stall_o(pipe_ctrl.if_id_stall),
       	.id_ex_flush(pipe_ctrl.id_ex_flush)
     );
   
   
+  
+    // forwarding logic
+  
   	logic [XLEN-1:0] rs1_fwd;
   	logic [XLEN-1:0] rs2_fwd;
   
-  
-    // forwarding unit ou bypass de façon plus standard..
     rvxi_bypass_management_unit #(
       	.XLEN(XLEN)
     ) u_bypass_mu (
@@ -2370,7 +2506,7 @@ module rvxi_pipeline #(
         .fwd_rs1_data_o(rs1_fwd),
         .fwd_rs2_data_o(rs2_fwd)
     );
-    
+  
   
     always_comb begin
     	id_ex_resolved = id_ex_q;
@@ -2380,13 +2516,68 @@ module rvxi_pipeline #(
  	end
   
   
-    rvxi_ex_stage u_ex_stage (
+  
+  
+  	logic br_taken, br_misaligned;
+  	logic [XLEN-1:0] br_target;
+  
+    rvxi_branch_management_unit #(
+      	.XLEN(XLEN)
+    ) u_branch_mu (
+        .id_ex_i(id_ex_resolved),
+        .taken_o(br_taken),
+        .misaligned_o(br_misaligned),
+        .target_o(br_target)
+    );
+  
+  
+    always_comb begin
+        pc_in_d = pc_in_raw;
+
+        if (br_taken) begin
+            pc_in_d.pc_sel    = pc_sel_e::PC_TARGET;
+            pc_in_d.target_pc = br_target;
+
+            if (br_misaligned) begin
+
+              // RENDU ICI, FAUT ASSIGNER EXEPCTION DU PAQUET COURFANT DE L'ÉTAGE
+              // JSP SI IL FAUDRAIT UN AUTRE PAQUET INTERMÉDIAIRE... A VOIR.
+
+            end
+
+        end
+   	end
+  
+  
+  
+    rvxi_ex_stage #(
+      	;XLEN(XLEN)
+    ) u_ex_stage (
     	.id_ex_i  (id_ex_resolved),
       	.ex_mem_o (ex_mem_raw)
 	);
   
+
+  	
+  
   
   	// TODO: brancher le branch_unit avec id_ex_resolved comme source
+  	//		 foutre un signal de controle pour trap pour le aligned_o
+  
+  /*
+  	                                        
+    module rvxi_branch_management_unit #(
+        parameter int unsigned XLEN
+    ) ( 
+
+        input id_ex_t id_ex_i,
+
+        output logic taken_o,
+        output logic misaligned_o,
+        output logic [XLEN-1:0] target_o // addr du pc après redirection
+
+  
+  */
   
   
   	/**************************************************************************/
@@ -2434,7 +2625,9 @@ module rvxi_pipeline #(
     );
 
 
-    rvxi_mem_stage u_mem_stage (
+    rvxi_mem_stage #(
+      	;XLEN(XLEN)
+    ) u_mem_stage (
         .ex_mem_i (ex_mem_q),
       	.mem_wb_o (mem_wb_raw)
     );
