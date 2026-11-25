@@ -2299,36 +2299,85 @@ module rvxi_pipeline #(
   	pipe_flush_ctrl_t pipe_flush_ctrl;
   
   
-   
+/*   
   	pc_in_t pc_in_raw;
   	pc_in_t pc_in_d; // entrée dans le pc depuis le pc register
+*/  
   
-  
+/*  
     pc_if_t  pc_if_raw;
   	pc_if_t  pc_if_d, pc_if_q;
     pc_if_t  pc_if_resolved; // pas nécessaire
-  
-  
+/*
+
+/*  
     if_id_t  if_id_raw;
     if_id_t  if_id_d, if_id_q;
     if_id_t  if_id_resolved; // pas nécessaire
-
+*/
   
+/*
   	id_ex_t  id_ex_raw;
     id_ex_t  id_ex_d, id_ex_q;
   	id_ex_t  id_ex_resolved;
+*/
   
   
+  // POTENTIELLEMENT CHANGER LES _q et _p pour autre chose
+  
+  /**************************************/
+  
+  	pc_in_t pc_in_d;
+  	pc_in_t pc_in_q;
+  
+  
+  /**************************************/
+  
+   	pc_if_t  pc_if_d;
+  	pc_if_t  pc_if_c0;
+  	pc_if_t  pc_if_q;
+  
+  /**************************************/
+     
+  	if_id_t  if_id_d;
+  	if_id_t  if_id_c0;
+  	if_id_t  if_id_q;
+  
+  /**************************************/
+    
+    id_ex_t  id_ex_d;
+  
+    id_ex_t  id_ex_c0;
+  	id_ex_t  id_ex_c1;
+  	id_ex_t  id_ex_c2;
+  
+    id_ex_t  id_ex_q;
+  
+  /**************************************/
+  
+    ex_mem_t  ex_mem_d;
+  	ex_mem_t  ex_mem_c0;
+  	ex_mem_t  ex_mem_q;
+  
+  /**************************************/
+  
+    mem_wb_t  mem_wb_d;
+  	mem_wb_t  mem_wb_c0;
+  	mem_wb_t  mem_wb_q;
+  
+  /**************************************/
+
+/*  
     ex_mem_t ex_mem_raw;
     ex_mem_t ex_mem_d, ex_mem_q;
     ex_mem_t ex_mem_resolved; // potentiellement pas nécessaire
-
-  
-   	mem_wb_t mem_wb_raw;
+*/
+ 
+/*
+    mem_wb_t mem_wb_raw;
     mem_wb_t mem_wb_d, mem_wb_q;
    	mem_wb_t mem_wb_resolved; // semble pas nécessaire
-  
-  
+*/  
   
   
   	logic [XLEN-1:0] wb_data_o; // potentiellement faire un struct
@@ -2351,7 +2400,11 @@ module rvxi_pipeline #(
   
   
   
+  
+  
+  /**************************************************************************/
 
+  
     rvxi_pipeline_stall_unit u_pipeline_stall_unit (
         .pipe_stall_ctrl_i (pipe_stall_ctrl),
 
@@ -2366,10 +2419,10 @@ module rvxi_pipeline #(
   	rvxi_pipeline_flush_unit u_pipeline_flush_unit (
         .pipe_flush_ctrl_i (pipe_flush_ctrl),
 
-        .if_id_valid_i     (if_id_raw.valid),
-        .id_ex_valid_i     (id_ex_raw.valid),
-        .ex_mem_valid_i    (ex_mem_raw.valid),
-        .mem_wb_valid_i    (mem_wb_raw.valid),
+        .if_id_valid_i     (if_id_d.valid),
+        .id_ex_valid_i     (id_ex_d.valid),
+        .ex_mem_valid_i    (ex_mem_d.valid),
+        .mem_wb_valid_i    (mem_wb_d.valid),
 
         .pipe_instr_valid_o(pipe_instr_valid)
     );
@@ -2380,9 +2433,9 @@ module rvxi_pipeline #(
   
   	// premier producteur du pc_in
 	always_comb begin
-        pc_in_raw.curr_pc   = pc_if_q.pc;
-        pc_in_raw.pc_sel    = pc_sel_e::PC_NEXT;
-        pc_in_raw.target_pc = '0;
+        pc_if_d.curr_pc   = pc_if_q.pc;
+        pc_if_d.pc_sel    = pc_sel_e::PC_NEXT;
+        pc_if_d.target_pc = '0;
     end
   
   
@@ -2391,8 +2444,8 @@ module rvxi_pipeline #(
     rvxi_pc_stage u_pc_stage #(
     	.XLEN(XLEN)
     ) (
-      	.pc_in_i(pc_in_d),
-      	.pc_if_o(pc_if_raw)
+      	.pc_in_i(pc_in_q),
+      	.pc_if_o(pc_if_d)
     );
 
   
@@ -2402,17 +2455,17 @@ module rvxi_pipeline #(
   
   
      always_comb begin
-     	pc_if_d = pc_if_raw;
+     	pc_if_c0 = pc_if_d; // sert a quoi dans le fond?
      end
   
   
      register #(
-       	.WIDTH($bits(pc_if_q))
+       	.WIDTH($bits(pc_if_d))
      ) u_pc_if_register (
      	.clk_i   (clk_i),
      	.rst_n_i (rst_n_i),
        	.en_i	 (pipe_reg_en.pc_if_en),
-        .data_i  (pc_if_d),
+       	.data_i  (pc_if_c0),
        	.data_o  (pc_if_q)
      );
   
@@ -2421,7 +2474,7 @@ module rvxi_pipeline #(
       	;XLEN(XLEN)
     ) u_if_stage (
       	.pc_if_i(pc_if_q),
-    	.if_id_o(if_id_raw)
+    	.if_id_o(if_id_d)
 	);
   
   
@@ -2433,25 +2486,25 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-        if_id_d = if_id_raw;
-        if_id_d.valid = pipe_instr_valid.if_id_valid;
+        if_id_c0 = if_id_d;
+        if_id_c0.valid = pipe_instr_valid.if_id_valid;
     end
   
   
     register #(
-      	.WIDTH($bits(if_id_q))
+      	.WIDTH($bits(if_id_c0))
     ) u_if_id_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
       	.en_i	 (pipe_reg_en.if_id_en),
-        .data_i  (if_id_d),
-        .data_o  (if_id_q)
+      	.data_i  (if_id_c0),
+      	.data_o  (if_id_q)
     );
   
   
   	rv32i_id_stage u_id_stage (
-    	.if_id_i  (if_id_q),
-      	.id_ex_o  (id_ex_raw) // on le sort en _raw pour initier le process à 4 étapes, faire de même partout
+      	.if_id_i  (if_id_q),
+      	.id_ex_o  (id_ex_d) // on le sort en _raw pour initier le process à 4 étapes, faire de même partout
 	);
   
   
@@ -2462,19 +2515,19 @@ module rvxi_pipeline #(
   
   	
     always_comb begin
-        id_ex_d = id_ex_raw;
-        id_ex_d.valid = pipe_instr_valid.id_ex_valid;
+        id_ex_c0 = id_ex_d;
+        id_ex_c0.valid = pipe_instr_valid.id_ex_valid;
     end
   
     
     register #(
-      	.WIDTH($bits(id_ex_q))
+      	.WIDTH($bits(id_ex_c0))
     ) u_id_ex_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
       	.en_i	 (pipe_reg_en.id_ex_en),
-        .data_i  (id_ex_d),
-        .data_o  (id_ex_q)
+      	.data_i  (id_ex_c0),
+      	.data_o  (id_ex_c1)
     );
   
   
@@ -2484,7 +2537,7 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_interlock_mu (
         .if_id_i(if_id_q),
-      	.id_ex_i(id_ex_q),
+      	.id_ex_i(id_ex_c1),
       	.pc_if_stall_o(pipe_ctrl.pc_if_stall),
       	.if_id_stall_o(pipe_ctrl.if_id_stall),
       	.id_ex_flush(pipe_ctrl.id_ex_flush)
@@ -2500,19 +2553,19 @@ module rvxi_pipeline #(
     rvxi_bypass_management_unit #(
       	.XLEN(XLEN)
     ) u_bypass_mu (
-     	.id_ex_i(id_ex_q),
-        .ex_mem_i(ex_mem_q),
-        .mem_wb_i(mem_wb_q),
+     	.id_ex_i(id_ex_c1),
+     	.ex_mem_i(ex_mem_q),
+      	.mem_wb_i(mem_wb_q),
         .fwd_rs1_data_o(rs1_fwd),
         .fwd_rs2_data_o(rs2_fwd)
     );
   
   
     always_comb begin
-    	id_ex_resolved = id_ex_q;
+    	id_ex_c2 = id_ex_c1;
 
-        id_ex_resolved.rs1_data = rs1_fwd;
-        id_ex_resolved.rs2_data = rs2_fwd;
+        id_ex_c2.rs1_data = rs1_fwd;
+        id_ex_c2.rs2_data = rs2_fwd;
  	end
   
   
@@ -2524,7 +2577,7 @@ module rvxi_pipeline #(
     rvxi_branch_management_unit #(
       	.XLEN(XLEN)
     ) u_branch_mu (
-        .id_ex_i(id_ex_resolved),
+        .id_ex_i(id_ex_c2),
         .taken_o(br_taken),
         .misaligned_o(br_misaligned),
         .target_o(br_target)
@@ -2532,29 +2585,31 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-        pc_in_d = pc_in_raw;
+      	id_ex_q = id_ex_c2;
+        pc_in_q = pc_in_d;
 
         if (br_taken) begin
-            pc_in_d.pc_sel    = pc_sel_e::PC_TARGET;
-            pc_in_d.target_pc = br_target;
-
             if (br_misaligned) begin
-
-              // RENDU ICI, FAUT ASSIGNER EXEPCTION DU PAQUET COURFANT DE L'ÉTAGE
-              // JSP SI IL FAUDRAIT UN AUTRE PAQUET INTERMÉDIAIRE... A VOIR.
-
+              	if (packet.valid && !packet.exception.valid) begin
+                  	id_ex_q.exception.valid = '1;
+                  	id_ex_q.exception.cause = exception_code_e::EXC_INSTR_ADDR_MISALIGNED;
+              		id_ex_q.exception.tval  = br_target;
+              	end
             end
-
+            else begin
+                pc_in_q.pc_sel    = pc_sel_e::PC_TARGET;
+                pc_in_q.target_pc = br_target;
+            end
         end
-   	end
+    end
   
   
   
     rvxi_ex_stage #(
       	;XLEN(XLEN)
     ) u_ex_stage (
-    	.id_ex_i  (id_ex_resolved),
-      	.ex_mem_o (ex_mem_raw)
+      	.id_ex_i  (id_ex_q),
+      	.ex_mem_o (ex_mem_d)
 	);
   
 
@@ -2609,27 +2664,27 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-        ex_mem_d = ex_mem_raw;
-        ex_mem_d.valid = pipe_instr_valid.ex_mem_valid;
+        ex_mem_c0 = ex_mem_d;
+        ex_mem_c0.valid = pipe_instr_valid.ex_mem_valid;
     end
   
   
     register #(
-      	.WIDTH($bits(ex_mem_q))
+      	.WIDTH($bits(ex_mem_c0))
     ) u_ex_mem_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
       	.en_i	 (pipe_reg_en.ex_mem_en),
-        .data_i  (ex_mem_d),
-        .data_o  (ex_mem_q)
+      	.data_i  (ex_mem_c0),
+      	.data_o  (ex_mem_q)
     );
 
 
     rvxi_mem_stage #(
       	;XLEN(XLEN)
     ) u_mem_stage (
-        .ex_mem_i (ex_mem_q),
-      	.mem_wb_o (mem_wb_raw)
+      	.ex_mem_i (ex_mem_q),
+      	.mem_wb_o (mem_wb_d)
     );
   
   
@@ -2639,30 +2694,33 @@ module rvxi_pipeline #(
 
   
     always_comb begin
-        mem_wb_d = mem_wb_raw;
-        mem_wb_d.valid = pipe_instr_valid.mem_wb_valid;
+        mem_wb_c0 = mem_wb_d;
+        mem_wb_c0.valid = pipe_instr_valid.mem_wb_valid;
     end
   
 
     register #(
-      	.WIDTH($bits(mem_wb_q))
+      	.WIDTH($bits(mem_wb_c0))
     ) u_mem_wb_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
       	.en_i	 (pipe_reg_en.mem_wb_en),
-        .data_i  (mem_wb_d),
-        .data_o  (mem_wb_q)
+      	.data_i  (mem_wb_c0),
+      	.data_o  (mem_wb_q)
     );
 
 
   	rvxi_wb_stage #(
       	.XLEN(XLEN)
     ) u_wb_stage (
-        .mem_wb_i (mem_wb_q),
+      	.mem_wb_i (mem_wb_q),
         .wb_data_o(wb_data_o),
         .wb_rd_o  (wb_rd_o),
         .wb_we_o  (wb_we_o)
     );
+  
+  	// ICI APRÈS LE WB, IL FAUT METTRE LE EXCEPTION MANAGER UNIT POUR TRIGER LES EXCEPTIONS
+  	// c'est toujours la première exception qui a le dessu sur les prochaines 
 
 
   	/**************************************************************************/
@@ -2697,11 +2755,11 @@ module rvxi_pipeline #(
     );
 
 
-    assign id_ex_d.rs1_data = id_ex_d.uses_rs1
-        ? regf_rd_data[id_ex_d.rs1] : '0;
-
-    assign id_ex_d.rs2_data = id_ex_d.uses_rs2
-        ? regf_rd_data[id_ex_d.rs2] : '0;
+    assign id_ex_dd.rs1_data = id_ex_dd.uses_rs1 // vérifier la synchronisation de la logique combinatoire, dd a vraiment pas rapport!
+        ? regf_rd_data[id_ex_dd.rs1] : '0;
+ 
+    assign id_ex_dd.rs2_data = id_ex_dd.uses_rs2 // same thing ici
+        ? regf_rd_data[id_ex_dd.rs2] : '0;
 
   
   
