@@ -79,7 +79,13 @@ endmodule
       // en gros, le 8:1 met sa value dans un 4:1(2:1(e0, e1), 2:1(e2, e3), 2:1(e4, e5), 2:1(e6, e7))
 
       
+      
+      
+      
+      
+// À REVOIR, IL Y A ÉNORMÉMENT D'ENDROITS DANS LE CODE OU JE MET LE MUX BUS DANS UN ORDRE OU DANS L'AUTRE, IL FAUT ÉCLAIRER ÇA.
 
+// FUN FACT: c'est littéralement une suite définie par récurrence
 module mux_nto1 #(
     parameter int unsigned NB_IN,
     parameter int unsigned DATA_WIDTH
@@ -1095,6 +1101,13 @@ package rv32_pipeline_pkg;
     } exception_code_e;
 
     
+    typedef enum logic [1:0] {
+        EXC_RES_NONE,
+      	EXC_RES_HALT, // stop complet du cpu, attends un reset
+        EXC_RES_TRAP, // redirige l'execution vers le trap manager
+        EXC_RES_RETRY
+    } exception_resolution_e;
+    
     
 /*
 	// pas utile en RV32I
@@ -1191,14 +1204,23 @@ package rv32_pipeline_pkg;
     } wb_sel_e;
     
     
+    /********/
+    
     
     typedef struct packed {
         logic            valid;
         exception_code_e cause;
         logic [31:0]     tval;
     } exception_info_t;
-
     
+
+    typedef struct packed {
+        logic                  source_valid;
+        exception_resolution_e resolution;
+    } exception_directive_t; 
+
+
+    /********/
     
 
     // régit par un système qui obtient cette struct et, lorsqu'il y a 1, il effectue l'opération ET REMET 0
@@ -1226,10 +1248,9 @@ package rv32_pipeline_pkg;
         logic ex_mem_flush;
     } pipe_ctrl_t; // DEPRECATED
     
-    
-    
-    
+
     /********/
+    
     
     typedef struct packed {
         logic stall_all;
@@ -1276,8 +1297,7 @@ package rv32_pipeline_pkg;
     
 	/********/
 
-  
-    
+
 
     // PC IN
     
@@ -1292,21 +1312,21 @@ package rv32_pipeline_pkg;
     // PC -> IF
     
     typedef struct packed {
-        logic        valid;
-        logic [31:0] pc;
-      
+        logic            valid;
         exception_info_t exception;
+
+        logic [31:0] pc;
     } pc_if_t;
     
     
     // IF -> ID
 
     typedef struct packed {
-        logic        valid;
+        logic        	 valid;
+        exception_info_t exception;
+
         logic [31:0] pc;
         logic [31:0] instr;
-      
-        exception_info_t exception;
     } if_id_t;
 
 
@@ -1314,6 +1334,7 @@ package rv32_pipeline_pkg;
 
     typedef struct packed {
         logic        valid;
+        exception_info_t exception;
 
         logic [31:0] pc;
         logic [31:0] instr;
@@ -1340,15 +1361,15 @@ package rv32_pipeline_pkg;
 
         logic        reg_write;
         wb_sel_e     wb_sel;
-      
-        exception_info_t exception;
     } id_ex_t;
 
 
     // EX -> MEM
 
 	typedef struct packed {
-        logic        valid;
+        logic        	 valid;
+        exception_info_t exception;
+
 
         logic [31:0] pc;
       	logic [31:0] instr; // maybe redondant encore
@@ -1364,15 +1385,15 @@ package rv32_pipeline_pkg;
 
         logic        reg_write;
         wb_sel_e     wb_sel;
-      
-        exception_info_t exception;
     } ex_mem_t;
 
 
     // MEM -> WB
 
 	typedef struct packed {
-        logic        valid;
+        logic        	 valid;
+        exception_info_t exception;
+
 
         logic [31:0] pc;
         logic [31:0] instr;
@@ -1380,10 +1401,21 @@ package rv32_pipeline_pkg;
         logic [31:0] wb_data;
         logic [4:0]  rd;
 
-        logic        reg_write;
-      
-        exception_info_t exception;
+        logic        reg_write; 
     } mem_wb_t;
+    
+    
+    // WB -> OUT
+    
+    typedef struct packed {
+        logic            valid;
+        exception_t      exception;
+
+        logic [XLEN-1:0] data;
+        logic [4:0]      rd;
+        logic            wr_en;
+    } wb_out_t;
+    
     
     // a la fin, après le wb, au commit, un module exception manager gère l'exception voyagée
 
@@ -1833,25 +1865,29 @@ endmodule
     
     
     
-// XLEN
-    
+
     
 module rvxi_wb_stage #(
 	parameter int unsigned XLEN
 ) (
-  	input mem_wb_t mem_wb_i,
-  
-  	output logic [XLEN-1:0] 		wb_data_o,
-  	output logic [$clog2(XLEN)-1:0] wb_rd_o,
-  	output logic 					wb_we_o
+  	input  mem_wb_t mem_wb_i,
+  	output wb_out_t wb_out_o
 );
   
-  	assign wb_data_o = mem_wb_i.wb_data;
-  	assign wb_rd_o   = mem_wb_i.rd;
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
   
-  	assign wb_we_o = mem_wb_i.valid
-              	  && mem_wb_i.reg_write
-              	  && (mem_wb_i.rd != '0);
+  	assign wb_out_o.valid 	  = mem_wb_i.valid;
+  	assign wb_out_o.exception = mem_wb_i.exception;
+  
+  	assign wb_out_o.data 	  = mem_wb_i.wb_data;
+  	assign wb_out_o.rd	  	  = mem_wb_i.rd;
+  
+  	assign wb_out_o.wr_en 	  = mem_wb_i.valid
+              	  		 	  && mem_wb_i.reg_write
+              	 		 	  && (mem_wb_i.rd != '0);
       
 endmodule
     
@@ -2265,21 +2301,20 @@ endmodule
                                         
                                         
                                         
+                 
                                         
                                         
                                         
-module rvxi_exception_management_unit #(
-	parameter int unsigned XLEN                                         	
+                                        
+                                        
+                                        
+module rvxi_exception_dispatch_unit #(
+	parameter int unsigned XLEN // pas certain que ça sert mais bon...                                        	
 ) (
-  	input  exception_info_t exception_info_i,
+    input  logic                 dispatch_en_i,
+  	input  exception_info_t 	 exception_info_i,
   
-	input  pipe_flush_ctrl_t pipe_flush_ctrl_i,
-  	input  pipe_stall_ctrl_t pipe_stall_ctrl_i,
-
-  	output pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
-  	output pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
-
-                                        
+	output exception_directive_t exception_directive_o
 );
   
     initial begin
@@ -2287,16 +2322,165 @@ module rvxi_exception_management_unit #(
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
    	end
   
-  // ASSIGNER  pipe_flush_ctrl_i = pipe_flush_ctrl_o
+ 	assign exception_directive_o.valid = dispatch_en_i;
+
+    
+  	localparam int unsigned NB_IN 	  = 2 ** $bits(exception_code_e);
+  	localparam int unsigned RES_WIDTH = $bits(exception_resolution_e);
   
-  // FLUSH EN PREMIER et ensuite STALL
-  // + gestion de l'écriture, faut aller se documenter
+  	logic [$clog2(NB_IN)-1:0] dispatch_sel;
+	assign dispatch_sel = exception_info_i.cause;
   
   
+  	logic [RES_WIDTH-1:0] dispatch_mux_bus [NB_IN-1:0];
+
+    assign dispatch_mux_bus = '{
+        EXC_RES_NONE, // 31 - Reserved
+        EXC_RES_NONE, // 30 - Reserved
+        EXC_RES_NONE, // 29 - Reserved
+        EXC_RES_NONE, // 28 - Reserved
+        EXC_RES_NONE, // 27 - Reserved
+        EXC_RES_NONE, // 26 - Reserved
+        EXC_RES_NONE, // 25 - Reserved
+        EXC_RES_NONE, // 24 - Reserved
+        EXC_RES_NONE, // 23 - Reserved
+        EXC_RES_NONE, // 22 - Reserved
+        EXC_RES_NONE, // 21 - Reserved
+        EXC_RES_NONE, // 20 - Reserved
+        EXC_RES_HALT, // 19 - EXC_HARDWARE_ERROR
+        EXC_RES_HALT, // 18 - EXC_SOFTWARE_CHECK
+        EXC_RES_NONE, // 17 - Reserved
+        EXC_RES_NONE, // 16 - Reserved
+        EXC_RES_HALT, // 15 - EXC_STORE_PAGE_FAULT
+        EXC_RES_NONE, // 14 - Reserved
+        EXC_RES_HALT, // 13 - EXC_LOAD_PAGE_FAULT
+        EXC_RES_HALT, // 12 - EXC_INSTR_PAGE_FAULT
+        EXC_RES_HALT, // 11 - EXC_ECALL_M_MODE
+        EXC_RES_NONE, // 10 - Reserved
+        EXC_RES_HALT, //  9 - EXC_ECALL_S_MODE
+        EXC_RES_HALT, //  8 - EXC_ECALL_U_MODE
+        EXC_RES_HALT, //  7 - EXC_STORE_ACCESS_FAULT
+        EXC_RES_HALT, //  6 - EXC_STORE_ADDR_MISALIGNED
+        EXC_RES_HALT, //  5 - EXC_LOAD_ACCESS_FAULT
+        EXC_RES_HALT, //  4 - EXC_LOAD_ADDR_MISALIGNED
+        EXC_RES_HALT, //  3 - EXC_BREAKPOINT
+        EXC_RES_HALT, //  2 - EXC_ILLEGAL_INSTR
+        EXC_RES_HALT, //  1 - EXC_INSTR_ACCESS_FAULT
+        EXC_RES_HALT  //  0 - EXC_INSTR_ADDR_MISALIGNED
+    };
   
-                                          
+  	mux_nto1 #(
+        .NB_IN(NB_IN),
+     	.DATA_WIDTH(RES_WIDTH)
+    ) u_exc_dispatch_mux (
+      	.sel_i(dispatch_sel),
+        .data_i(dispatch_mux_bus),
+      	.data_o(exception_directive_o.resolution)
+    );
+                                        
 endmodule
-                                          
+                                   
+                                        
+
+                                        
+                                        
+                                        
+module rvxi_exception_resolution_unit #(
+	parameter int unsigned XLEN                                         	
+) (
+  	input  exception_info_t 	 exception_info_i,
+  	input  exception_directive_t exception_directive_i,
+  
+  	input  pipe_flush_ctrl_t pipe_flush_ctrl_i,
+  	input  pipe_stall_ctrl_t pipe_stall_ctrl_i,
+
+  	output pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
+  	output pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
+);
+  
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
+  
+  
+  	// EXC_RES_HALT resolution
+  
+  	pipe_flush_ctrl_t halt_flush_ctrl;
+  	pipe_stall_ctrl_t halt_stall_ctrl;
+  	
+    always_comb begin
+      	halt_flush_ctrl = pipe_flush_ctrl_i;
+        halt_stall_ctrl = pipe_stall_ctrl_i;
+
+      	halt_flush_ctrl.flush_all = 1'b1;
+      	halt_stall_ctrl.stall_all = 1'b1;
+    end
+  
+  
+  	// EXC_RES_TRAP resolution (unimplemented)
+
+    pipe_flush_ctrl_t trap_flush_ctrl;
+    pipe_stall_ctrl_t trap_stall_ctrl;
+
+    assign trap_flush_ctrl = halt_flush_ctrl;
+    assign trap_stall_ctrl = halt_stall_ctrl;
+
+
+    // EXC_RES_RETRY resolution (unimplemented)
+
+    pipe_flush_ctrl_t retry_flush_ctrl;
+    pipe_stall_ctrl_t retry_stall_ctrl;
+
+    assign retry_flush_ctrl = halt_flush_ctrl;
+    assign retry_stall_ctrl = halt_stall_ctrl;
+  
+  
+  	// l'utilisation de mux aurait été préférable pour l'homogénité
+  	// système. Le problème c'est que ce n'est vraiment pas extensible. (traduire en anglais et laisser dans le code)
+  
+    always_comb begin
+        pipe_flush_ctrl_o = pipe_flush_ctrl_i;
+        pipe_stall_ctrl_o = pipe_stall_ctrl_i;
+
+        if (exception_directive_i.source_valid && exception_info_i.valid) begin
+
+            case (exception_directive_i.resolution)
+
+                EXC_RES_HALT: begin
+                    pipe_flush_ctrl_o = halt_flush_ctrl;
+                    pipe_stall_ctrl_o = halt_stall_ctrl;
+                end
+
+                EXC_RES_TRAP: begin
+                    pipe_flush_ctrl_o = trap_flush_ctrl;
+                    pipe_stall_ctrl_o = trap_stall_ctrl;
+                end
+
+                EXC_RES_RETRY: begin
+                    pipe_flush_ctrl_o = retry_flush_ctrl;
+                    pipe_stall_ctrl_o = retry_stall_ctrl;
+                end
+
+                EXC_RES_NONE: begin
+                end
+
+                default: begin
+                    pipe_flush_ctrl_o = halt_flush_ctrl;
+                    pipe_stall_ctrl_o = halt_stall_ctrl;
+                end
+
+            endcase
+        end
+    end
+  
+    // FLUSH EN PREMIER et ensuite STALL
+    // + gestion de l'écriture, faut aller se documenter, IMPORTANT, IMPORTANT
+  
+  	// faudrait potentiellement aussi faire un state pour le cpu, et un interface de controle
+  	// par exemple, le state du cpu devrais devenir HALTED après l'application du comportement
+  
+endmodule
                                        
   
                                         
@@ -2334,8 +2518,9 @@ module rvxi_pipeline #(
   	pipe_reg_en_t pipe_reg_en;
   	pipe_instr_valid_t pipe_instr_valid;
   
-  	pipe_stall_ctrl_t pipe_stall_ctrl;
   
+  	pipe_stall_ctrl_t pipe_stall_ctrl_c0;
+    pipe_stall_ctrl_t pipe_stall_ctrl_c1;
   
   	pipe_flush_ctrl_t pipe_flush_ctrl_c0;
   	pipe_flush_ctrl_t pipe_flush_ctrl_c1;
@@ -2408,6 +2593,13 @@ module rvxi_pipeline #(
   	mem_wb_t  mem_wb_q;
   
   /**************************************/
+  
+  
+  	wb_out_t wb_out_c0;
+  
+ 
+  
+  /**************************************/
 
 /*  
     ex_mem_t ex_mem_raw;
@@ -2422,9 +2614,10 @@ module rvxi_pipeline #(
 */  
   
   
-  	logic [XLEN-1:0] wb_data_o; // potentiellement faire un struct
-  	logic [$clog2(XLEN)-1:0] wb_rd_o;
-    logic wb_we_o;
+  	// DEPRECATED, REMPLACÉ PAR wb_out_t
+  	// logic [XLEN-1:0] wb_data_o; // potentiellement faire un struct
+  	// logic [$clog2(XLEN)-1:0] wb_rd_o;
+    // logic wb_we_o;
   
    
   
@@ -2448,7 +2641,7 @@ module rvxi_pipeline #(
 
   
     rvxi_pipeline_stall_unit u_pipeline_stall_unit (
-        .pipe_stall_ctrl_i (pipe_stall_ctrl),
+        .pipe_stall_ctrl_i (pipe_stall_ctrl_c1),
 
         .pc_if_en_o        (pipe_reg_en.pc_if_en),
         .if_id_en_o        (pipe_reg_en.if_id_en),
@@ -2585,8 +2778,8 @@ module rvxi_pipeline #(
     ) u_interlock_mu (
         .if_id_i(if_id_q),
       	.id_ex_i(id_ex_c1),
-        .pc_if_stall_o(pipe_ctrl.pc_if_stall), // pas updaté
-        .if_id_stall_o(pipe_ctrl.if_id_stall),  // pas updaté
+      	.pc_if_stall_o(pipe_stall_ctrl_c0.pc_if_stall),
+      	.if_id_stall_o(pipe_stall_ctrl_c0.if_id_stall),
       	.id_ex_flush_o(pipe_flush_ctrl_c0.id_ex_flush)
     );
   
@@ -2742,9 +2935,7 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_wb_stage (
       	.mem_wb_i (mem_wb_q),
-        .wb_data_o(wb_data_o),
-        .wb_rd_o  (wb_rd_o),
-        .wb_we_o  (wb_we_o)
+      	.wb_out_o (wb_out_c0)
     );
   
   	// ICI APRÈS LE WB, IL FAUT METTRE LE EXCEPTION MANAGER UNIT POUR TRIGER LES EXCEPTIONS
@@ -2753,41 +2944,39 @@ module rvxi_pipeline #(
   
   
   
-  
-  /**************************************************************************/
-  
-  
-  // envoyer pipe_flush_ctrl_c0
-  // sortir pipe_flush_ctrl_c1
-  
-  
-  rvxi_exception_management_unit (
-  
-  
-  )
-  
-  
-  
-  
-  
-  
-  // ICI IL FAUT ENVOYER pipe_flush_ctrl_c1 (c1) dans le module, l'ajustement est déja fait UNIQUEMENT pour flush, faut le faire pour stall 
-  
-  
-  
-  /*
-    	input  exception_info_t exception_info_i,
-  
-	input  pipe_flush_ctrl_t pipe_flush_ctrl_i,
-  	input  pipe_stall_ctrl_t pipe_stall_ctrl_i,
+   /**************************************************************************/
 
-  	output pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
-  	output pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
-
-                          
   
-  */
+  	exception_directive_t resolution_directive;
+  
+  
+  	rvxi_exception_dispatch_unit #(
+    	.XLEN(XLEN)
+    ) u_exception_du (
+      	.dispatch_en_i		   (wb_out_c0.valid),
+      	.exception_info_i	   (wb_out_c0.exception),
+      
+      	.exception_directive_o (resolution_directive)
+    );
+  
+  
+  	rvxi_exception_resolution_unit #(
+    	.XLEN(XLEN)
+    ) u_exception_ru (
+        .exception_info_i	   (wb_out_c0.exception),
+        .exception_directive_i (resolution_directive),
 
+        .pipe_flush_ctrl_i 	   (pipe_flush_ctrl_c0),
+        .pipe_stall_ctrl_i     (pipe_stall_ctrl_c0),
+
+        .pipe_flush_ctrl_o 	   (pipe_flush_ctrl_c1),
+        .pipe_stall_ctrl_o 	   (pipe_stall_ctrl_c1)
+    );
+  
+  
+	// potentiellement faire un état au cpu, et aussi faire un interface de controle pour cet état.
+  	// c'est utile pour par exemple le mettre en état HALTED ou bien RESET, etc...
+  
 
   	/**************************************************************************/
   
@@ -2806,7 +2995,7 @@ module rvxi_pipeline #(
       	.NB_OUTPUTS(XLEN),
       	.INPUT_WIDTH($clog2(XLEN))
     ) u_rd_decoder (
-        .binary_i(wb_rd_o),
+      	.binary_i(wb_out_c0.rd),
       	.onehot_o(regf_wr_en)
     );
   
@@ -2817,10 +3006,10 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_register_file (
         .clk_i    (clk_i),
-        .en_i     (1'b1),
+      	.en_i     (1'b1), // potentiellement faire une variable de controle pour le EN du reg file
       	.rst_n_i  ({XLEN{rst_n_i}}),
-      	.wr_en_i  (regf_wr_en & {XLEN{wb_we_o}}),
-      	.wr_data_i({XLEN{wb_data_o}}),
+      	.wr_en_i  (regf_wr_en & {XLEN{wb_out_c0.wr_en}}),
+      	.wr_data_i({XLEN{wb_out_c0.data}}),
         .rd_data_o(regf_rd_data)
     );
 
