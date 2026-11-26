@@ -2260,6 +2260,44 @@ module rvxi_pipeline_flush_unit (
           pipe_flush_ctrl_i.mem_wb_flush);
 
 endmodule
+                      
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+                                        
+module rvxi_exception_management_unit #(
+	parameter int unsigned XLEN                                         	
+) (
+  	input  exception_info_t exception_info_i,
+  
+	input  pipe_flush_ctrl_t pipe_flush_ctrl_i,
+  	input  pipe_stall_ctrl_t pipe_stall_ctrl_i,
+
+  	output pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
+  	output pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
+
+                                        
+);
+  
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
+  
+  // ASSIGNER  pipe_flush_ctrl_i = pipe_flush_ctrl_o
+  
+  // FLUSH EN PREMIER et ensuite STALL
+  // + gestion de l'écriture, faut aller se documenter
+  
+  
+  
+                                          
+endmodule
+                                          
+                                       
   
                                         
                                         
@@ -2293,12 +2331,14 @@ module rvxi_pipeline #(
     // + une logique qui recoit le ctrl_pipeline en entrée et reset au front (ou pas, regarder, mais faut que ca reset en tous cas)
   
   
-  
   	pipe_reg_en_t pipe_reg_en;
   	pipe_instr_valid_t pipe_instr_valid;
   
   	pipe_stall_ctrl_t pipe_stall_ctrl;
-  	pipe_flush_ctrl_t pipe_flush_ctrl;
+  
+  
+  	pipe_flush_ctrl_t pipe_flush_ctrl_c0;
+  	pipe_flush_ctrl_t pipe_flush_ctrl_c1;
   
   
 /*   
@@ -2419,7 +2459,7 @@ module rvxi_pipeline #(
   
   
   	rvxi_pipeline_flush_unit u_pipeline_flush_unit (
-        .pipe_flush_ctrl_i (pipe_flush_ctrl),
+      	.pipe_flush_ctrl_i (pipe_flush_ctrl_c1),
 
         .if_id_valid_i     (if_id_d.valid),
         .id_ex_valid_i     (id_ex_d.valid),
@@ -2443,9 +2483,9 @@ module rvxi_pipeline #(
   
   	// un genre de registre ou quelque chose qui permet de faire suivre le pc courant + les logics pc. (c'est le truc au dessus)
   
-    rvxi_pc_stage u_pc_stage #(
+    rvxi_pc_stage #(
     	.XLEN(XLEN)
-    ) (
+    ) u_pc_stage (
       	.pc_in_i(pc_in_q),
       	.pc_if_o(pc_if_d)
     );
@@ -2458,6 +2498,9 @@ module rvxi_pipeline #(
   
      always_comb begin
      	pc_if_c0 = pc_if_d; // sert a quoi dans le fond?
+       
+       // POSSIBLEMENT RETIRER LES ASSIGNEMENTS PAR DÉFAUT DES MODULES ET LES METTRE ICI?????
+       // juste une idée, jsp si c'est la meilleure solution!
      end
   
   
@@ -2533,6 +2576,8 @@ module rvxi_pipeline #(
     );
   
   
+  
+  
 
   	// load-use hazard detection et management unit
     rvxi_interlock_management_unit #(
@@ -2540,9 +2585,9 @@ module rvxi_pipeline #(
     ) u_interlock_mu (
         .if_id_i(if_id_q),
       	.id_ex_i(id_ex_c1),
-      	.pc_if_stall_o(pipe_ctrl.pc_if_stall),
-      	.if_id_stall_o(pipe_ctrl.if_id_stall),
-      	.id_ex_flush(pipe_ctrl.id_ex_flush)
+        .pc_if_stall_o(pipe_ctrl.pc_if_stall), // pas updaté
+        .if_id_stall_o(pipe_ctrl.if_id_stall),  // pas updaté
+      	.id_ex_flush_o(pipe_flush_ctrl_c0.id_ex_flush)
     );
   
   
@@ -2571,7 +2616,7 @@ module rvxi_pipeline #(
  	end
   
   
-  
+  	// branch logic
   
   	logic br_taken, br_misaligned;
   	logic [XLEN-1:0] br_target;
@@ -2615,26 +2660,7 @@ module rvxi_pipeline #(
 	);
   
 
-  	
-  
-  
-  	// TODO: brancher le branch_unit avec id_ex_resolved comme source
-  	//		 foutre un signal de controle pour trap pour le aligned_o
-  
-  /*
-  	                                        
-    module rvxi_branch_management_unit #(
-        parameter int unsigned XLEN
-    ) ( 
-
-        input id_ex_t id_ex_i,
-
-        output logic taken_o,
-        output logic misaligned_o,
-        output logic [XLEN-1:0] target_o // addr du pc après redirection
-
-  
-  */
+ 
   
   
   	/**************************************************************************/
@@ -2723,9 +2749,51 @@ module rvxi_pipeline #(
   
   	// ICI APRÈS LE WB, IL FAUT METTRE LE EXCEPTION MANAGER UNIT POUR TRIGER LES EXCEPTIONS
   	// c'est toujours la première exception qui a le dessu sur les prochaines 
+  
+  
+  
+  
+  
+  /**************************************************************************/
+  
+  
+  // envoyer pipe_flush_ctrl_c0
+  // sortir pipe_flush_ctrl_c1
+  
+  
+  rvxi_exception_management_unit (
+  
+  
+  )
+  
+  
+  
+  
+  
+  
+  // ICI IL FAUT ENVOYER pipe_flush_ctrl_c1 (c1) dans le module, l'ajustement est déja fait UNIQUEMENT pour flush, faut le faire pour stall 
+  
+  
+  
+  /*
+    	input  exception_info_t exception_info_i,
+  
+	input  pipe_flush_ctrl_t pipe_flush_ctrl_i,
+  	input  pipe_stall_ctrl_t pipe_stall_ctrl_i,
+
+  	output pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
+  	output pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
+
+                          
+  
+  */
 
 
   	/**************************************************************************/
+  
+  
+  
+  
   
   	// le reste, à voir
   
