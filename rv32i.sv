@@ -1885,6 +1885,23 @@ module rvxi_mem_stage #(
   	// reste a assigner wb_data avec la logique j'imagine
   
   
+  	logic byte_aligned; // mettre la taille lol, pas certain que ca va rester la par contre
+  	logic half_aligned;
+  	logic word_aligned;
+  	logic dword_aligned;
+  
+  
+  	assign byte_aligned  = 1'b1;
+    assign half_aligned  = (addr[0]   == '0);
+    assign word_aligned  = (addr[1:0] == '0);
+    assign dword_aligned = (addr[2:0] == '0);
+  
+  
+  
+  
+  
+  
+  
   // dans le fond ici c'est la même logique, on ne fait que passer les arguments
   // comme dans le WB. L'accès à la DMEM se fera à l'extérieur, dans le pipeline.
   
@@ -1925,7 +1942,7 @@ endmodule
     
     
     
-    module rvxi_raw_detection_unit #(
+module rvxi_raw_detection_unit #(
 	parameter int unsigned XLEN
 ) (
 	input logic [$clog2(XLEN)-1:0] rs1_i,
@@ -2738,7 +2755,7 @@ module rvxi_pipeline #(
      );
   
   
-    rvxi_if_stage #(
+  	rvxi_if_stage #( // changer son nom et LES NOMS EN GÉNÉRAL DES ÉTAGES CAR LES ÉTAGES SONT D'AVANTAGE CE QUI EST ICI
       	;XLEN(XLEN)
     ) u_if_stage (
       	.pc_if_i(pc_if_q),
@@ -2961,6 +2978,156 @@ module rvxi_pipeline #(
       	.ex_mem_i (ex_mem_q),
       	.mem_wb_o (mem_wb_d)
     );
+  
+  
+  
+  	localparam int unsigned NUM_BYTE_LANES = XLEN / 8;
+  
+    localparam int unsigned BYTE_OFFSET_WIDTH = $clog2(XLEN / 8);
+    localparam int unsigned ACCESS_SIZE_WIDTH = BYTE_OFFSET_WIDTH + 1;
+  
+  // Chaque bit du wstrb contrôle exactement une byte lane.
+  
+  // mon addresse est alu_result
+  
+  
+
+  
+  	logic [ACCESS_SIZE_WIDTH-1:0] access_size;
+  	assign access_size = ACCESS_SIZE_WIDTH'(1) << funct3[1:0];
+  
+  
+  
+  	logic addr_aligned;
+  	assign addr_aligned = ex_mem_q.alu_result % access_size == 0;
+  
+  // exception si pas aligné avec mux...
+  
+  
+  	logic [NUM_BYTE_LANES-1:0] access_size;
+  	assign byte_mask = (1 << access_size) - 1; // low bit mask generation, 0100 vers 0011 par exemple
+  
+  
+  	logic [BYTE_OFFSET_WIDTH-1:0] lane_offset;
+  	assign lane_offset = ex_mem_q.alu_result[BYTE_OFFSET_WIDTH-1:0]
+      
+      
+   	
+    assign aligned = (byte_offset % access_size) == 0;
+
+      // exception
+  
+  
+  	logic [NUM_BYTE_LANES-1:0] wstrb = byte_mask << lane_offset;
+  
+  
+  
+  
+  	// maintenant, c'est bien beau mais il faut gerer si c'est un LOAD, un STORE, ou autre chose
+  	// ya juste le strobe qui est destiné au LOAD, le reste, c'est autant pour LOAD que STORE.
+  
+  
+  
+  
+      
+      
+      
+      
+  
+    // pas besoin de calculer le word_index, on fait juste mettre directement le alu_result dans le u_dmem
+  
+  
+  
+	// on écrit la lecture dans mem_wb.wb_data
+  
+  
+  // en rv32i, le single_port_ram opere sur 4 lanes a la fois
+  // en rv64i, c'est 8.
+  
+  
+  
+  
+  
+  
+  
+  
+    
+  
+  	localparam int unsigned IMEM_DEPTH = 1024;
+	localparam int unsigned IMEM_DATA_WIDTH = 32;
+  
+  
+  
+  
+  	//logic [IMEM_DATA_WIDTH-1:0] imem_instr;
+
+    single_port_ram #(
+      	.DATA_WIDTH(IMEM_DATA_WIDTH),
+      	.DEPTH(IMEM_DEPTH)
+    ) u_imem (
+        ,clk_i(clk_i),
+
+        .rst_n_i(rst_n_i),
+      	.en_i('1),
+      
+      	.addr_i(if_id_d.pc),
+      	.wdata_i('0),
+      	.wstrb_i('0),
+      
+      	.rdata_o(imem_instr)
+    );
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  /*
+/spram
+module single_port_ram #(
+    parameter int DATA_WIDTH,
+    parameter int DEPTH = 1024
+) (
+    input  logic        clk_i,
+  
+  	input  logic 		rst_n_i,
+  	input  logic 		en_i,
+
+  	input  logic [DATA_WIDTH-1:0]      addr_i,
+  	input  logic [DATA_WIDTH-1:0] 	   wdata_i,
+  	input  logic [(DATA_WIDTH/8)-1:0]  wstrb_i, // Write Strobe Input
+
+    output logic [DATA_WIDTH-1:0] rdata_o
+);
+  // genre check pour qu'il soit puissance 
+  
+  
+  	logic [DATA_WIDTH-1:0] mem [0:DEPTH-1];
+  assign rdata_o = mem[addr_i >> 2]; // ici le >> 2 est pour 32-bit, il faut l'adapter pour XLEN
+
+  
+  	logic [DATA_WIDTH-1:0] wstrb_expanded;
+  
+    for (genvar i = 0; i < $bits(wstrb_i); i++) begin
+    	assign wstrb_expanded[i*8 +: 8] = {8{wstrb_i[i]}};
+	end
+  
+    always_ff @(posedge clk_i or negedge rst_n_i) begin
+    	if (!rst_n_i) rdata_o <= '0;
+      	else if (en_i) mem[addr_i >> 2] <= wdata_i & wstrb_expanded;      
+    end
+  
+endmodule
+  
+  */
+  
+  
   
   
   	/**************************************************************************/
