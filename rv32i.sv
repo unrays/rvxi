@@ -1293,6 +1293,13 @@ package rv32_pipeline_pkg;
         logic ex_mem_valid;
         logic mem_wb_valid;
     } pipe_instr_valid_t;
+    
+    
+    
+    typedef struct packed {
+        logic [XLEN-1:0] addr;
+        logic [31:0]     instr;
+    } imem_bus_t;
 
     
 	/********/
@@ -1483,15 +1490,37 @@ module rvxi_if_stage #(
    	end
   
   	assign if_id_o.valid = pc_if_i.valid;
-  	assign if_id_o.exception = pc_if_i.exception;
-  
   	assign if_id_o.pc = pc_if_i.pc;
   
+ 
+  	assign pc_aligned_mux_sel = (pc_if_i.pc[1:0] == 2'b00)
+                         	  || pc_if_i.exception.valid;
   
   
+  	exception_info_t misaligned_pc_exc;
+  	
+  	assign misaligned_pc_exc = '{
+        valid : '1,
+        cause : EXC_INSTR_ADDR_MISALIGNED,
+      	tval  : pc_if_i.pc
+    };
   
-    // on recoit le pc updaté, si c'est stall, en théorie, il devrait être le même qu'au dernier front
-    // ici on fetch l'instruction depuis instruction memory (le pseudo l1i)
+  
+  	logic [$bits(exception_info_t)-1:0] pc_exc_mux_bus [2];
+
+    assign pc_exc_mux_bus = '{
+        misaligned_pc_exc,
+        pc_if_i.exception
+    };
+
+  	mux_nto1 #(
+      	.NB_IN($size(pc_exc_mux_bus)),
+      	.DATA_WIDTH($bits(exception_info_t))
+    ) u_pc_target_mux (
+      	.sel_i(pc_aligned_mux_sel),
+      	.data_i(pc_exc_mux_bus),
+      	.data_o(if_id_o.exception)
+    );
   
 endmodule
     
@@ -1549,7 +1578,7 @@ module rv32i_id_stage (
               // NON ICI FINALEMENT ON EXTERNALISE L'UTILISATION DE REG FILE
               // IL UTILISERA uses_rs1 et uses_rd2 pour savoir lequel fetch dans REG FILE
               
-              // assigner le imm
+              // assigner le imm (LE IMM GEN, JSP SI FAUT LE METTRE DEHORS)
               
               
               id_ex_o.alu_a_sel = alu_a_sel_e::ALU_A_RS1;
@@ -2561,11 +2590,12 @@ module rvxi_pipeline #(
   /**************************************/
   
    	pc_if_t  pc_if_d;
-  	pc_if_t  pc_if_c0;
+  	pc_if_t  pc_if_c0;  
   	pc_if_t  pc_if_q;
   
   /**************************************/
      
+    if_id_t  if_id_d0;
   	if_id_t  if_id_d;
   	if_id_t  if_id_c0;
   	if_id_t  if_id_q;
@@ -2715,7 +2745,29 @@ module rvxi_pipeline #(
     	.if_id_o(if_id_d)
 	);
   
+  	
   
+  	localparam int unsigned IMEM_DEPTH = 1024;
+	localparam int unsigned IMEM_DATA_WIDTH = 32;
+  
+  
+  	logic [IMEM_DATA_WIDTH-1:0] imem_instr;
+
+    single_port_ram #(
+      	.DATA_WIDTH(IMEM_DATA_WIDTH),
+      	.DEPTH(IMEM_DEPTH)
+    ) u_imem (
+        ,clk_i(clk_i),
+
+        .rst_n_i(rst_n_i),
+      	.en_i('1),
+      
+      	.addr_i(if_id_d.pc),
+      	.wdata_i('0),
+      	.wstrb_i('0),
+      
+      	.rdata_o(imem_instr)
+    );
   
   
   	/**************************************************************************/
@@ -2726,6 +2778,8 @@ module rvxi_pipeline #(
     always_comb begin
         if_id_c0 = if_id_d;
         if_id_c0.valid = pipe_instr_valid.if_id_valid;
+      
+      	if_id_c0.instr = imem_instr; 
     end
   
   
