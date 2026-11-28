@@ -1501,7 +1501,7 @@ module rvxi_if_stage #(
   	
   	assign misaligned_pc_exc = '{
         valid : '1,
-        cause : EXC_INSTR_ADDR_MISALIGNED,
+        cause : exception_code_e::EXC_INSTR_ADDR_MISALIGNED,
       	tval  : pc_if_i.pc
     };
   
@@ -2976,8 +2976,17 @@ module rvxi_pipeline #(
       	;XLEN(XLEN)
     ) u_mem_stage (
       	.ex_mem_i (ex_mem_q),
-      	.mem_wb_o (mem_wb_d)
+      .mem_wb_o (mem_wb_d) // faire en faire un intermédiaire car il passe ensuite dans le dmem
     );
+  
+  
+  
+    // Chaque bit du wstrb contrôle exactement une byte lane.
+  
+  // mon addresse est alu_result
+  
+  
+  
   
   
   
@@ -2986,11 +2995,8 @@ module rvxi_pipeline #(
     localparam int unsigned BYTE_OFFSET_WIDTH = $clog2(XLEN / 8);
     localparam int unsigned ACCESS_SIZE_WIDTH = BYTE_OFFSET_WIDTH + 1;
   
-  // Chaque bit du wstrb contrôle exactement une byte lane.
-  
-  // mon addresse est alu_result
-  
-  
+
+  /*************************************************/
 
   
   	logic [ACCESS_SIZE_WIDTH-1:0] access_size;
@@ -2998,12 +3004,9 @@ module rvxi_pipeline #(
   
   
   
-  	logic addr_aligned;
-  	assign addr_aligned = ex_mem_q.alu_result % access_size == 0;
-  
-  // exception si pas aligné avec mux...
-  
-  
+  /*************************************************/
+
+
   	logic [NUM_BYTE_LANES-1:0] access_size;
   	assign byte_mask = (1 << access_size) - 1; // low bit mask generation, 0100 vers 0011 par exemple
   
@@ -3012,13 +3015,98 @@ module rvxi_pipeline #(
   	assign lane_offset = ex_mem_q.alu_result[BYTE_OFFSET_WIDTH-1:0]
       
       
-   	
-    assign aligned = (byte_offset % access_size) == 0;
+  /*************************************************/
+      
+      
+    logic [NUM_BYTE_LANES-1:0] dmem_store_wstrb;
+  	assign dmem_store_wstrb =  byte_mask << lane_offset;
+ 
+  
+  	logic [NUM_BYTE_LANES-1:0] dmem_wstrb_mux_bus [3];
+  
+    assign dmem_wstrb_mux_bus = '{
+        '0,               // NONE
+        '0,               // LOAD
+        dmem_store_wstrb  // STORE
+    };
+  
+  
+  	logic [NUM_BYTE_LANES-1:0] dmem_wstrb; // si je fais un structure pour out mem, ca sera un champ .out
 
-      // exception
+    mux_nto1 #(
+      	.NB_IN($size(dmem_wstrb_mux_bus)),
+     	.DATA_WIDTH(NUM_BYTE_LANES)
+    ) u_dmem_wstrb_mux (
+      	.sel_i(ex_mem_q.mem_op),
+        .data_i(dmem_wstrb_mux_bus),
+      	.data_o(dmem_wstrb)
+    );
   
   
-  	logic [NUM_BYTE_LANES-1:0] wstrb = byte_mask << lane_offset;
+  /*************************************************/
+  
+  
+    logic addr_aligned;
+  	assign addr_aligned = (lane_offset % access_size) == 0;
+  
+  
+  	exception_info_t st_addr_misalign_exc; 
+  	exception_info_t ld_addr_misalign_exc
+  
+  	assign st_addr_misalign_exc = '{
+        valid : '1,
+        cause : exception_code_e::EXC_STORE_ADDR_MISALIGNED,
+      	tval  : ex_mem_q.alu_result
+    };
+  
+    assign ld_addr_misalign_exc = '{
+        valid : '1,
+        cause : exception_code_e::EXC_LOAD_ADDR_MISALIGNED,
+      	tval  : ex_mem_q.alu_result
+    };
+  
+  	
+  	logic [$bits(exception_info_t)-1:0] addr_align_exc_mux_bus [3];
+  
+    assign addr_align_exc_mux_bus = '{
+        ex_mem_q.exception,   // NONE
+        ld_addr_misalign_exc, // LOAD
+        st_addr_misalign_exc  // STORE
+    };
+  
+  
+  	exception_info_t exc_mux_res; // même chose, si on a à faire des output, s'en serait un
+  
+    mux_nto1 #(
+      	.NB_IN($size(addr_align_exc_mux_bus)),
+      	.DATA_WIDTH($bits(exception_info_t))
+    ) u_addr_align_exc_mux (
+      	.sel_i(ex_mem_q.mem_op),
+        .data_i(addr_align_exc_mux_bus),
+      	.data_o(exc_mux_res)
+    );
+  	
+  	// FAUT PAS OUBLIER DE VÉRIFIER SI .exception.valid AVANT D'ASSIGNER QUOI QUE CE SOIT 
+
+  
+  /*************************************************/
+  
+  
+  
+	always_comb begin
+      
+      
+      
+      
+      
+      
+      
+      
+    end
+  
+  
+  
+  
   
   
   
@@ -3027,9 +3115,30 @@ module rvxi_pipeline #(
   	// ya juste le strobe qui est destiné au LOAD, le reste, c'est autant pour LOAD que STORE.
   
   
+  	// tout ce qui n'est pas load ou store, ne font absolument rien dans ce étage
   
   
+  	logic 
       
+  
+    single_port_ram #(
+      	.DATA_WIDTH(IMEM_DATA_WIDTH),
+      	.DEPTH(IMEM_DEPTH)
+    ) u_dmem (
+        ,clk_i(clk_i),
+
+        .rst_n_i(rst_n_i),
+      	.en_i('1),
+      
+      	.addr_i(ex_mem_q.alu_result),
+      	.wdata_i('0), // ex_mem_q.store_data mais uniquement pour instructions STORE
+      	.wstrb_i(dmem_store_wstrb),
+      
+      .rdata_o(dmem_store_wstrb.wb_data)
+    );
+  
+  
+  
       
       
       
