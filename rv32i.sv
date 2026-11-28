@@ -423,7 +423,7 @@ endmodule
 
     
     
-module riscv_nc_imm_gen #( 
+module rvxi_imm_gen #( 
   	parameter int unsigned XLEN
 ) (
     input  logic [31:0] inst_i,
@@ -499,49 +499,9 @@ module riscv_nc_imm_gen #(
   
 endmodule
 
-    // en faite on dirait que c'est le immgen qui devrait  calculer le sel
-    
-module rv32i_imm_gen (
-    input  logic [31:0] inst_i,
-  	input  logic [2:0] imm_src_i, // un peu sus
-
-  	output logic [31:0] imm_o
-);
-  
-    riscv_nc_imm_gen #(
-      	.XLEN(32)
-    ) u_imm_gen (
-      	.inst_i(inst_i),
-      	.imm_src_i(imm_src_i),
-      	.imm_o(imm_o)
-    );
-  
-endmodule
     
     
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-
+   
 
 
 // ok dans rv32i, le premier registre x0, celui de [7:0]
@@ -583,6 +543,8 @@ endmodule
 // genre juste disable reg0
 
 
+    
+    
 
 //localparam int unsigned RV32I_REGF_WIDTH = 32;
 localparam int unsigned RVXI_REG_NUM = 32;
@@ -620,6 +582,12 @@ module rvxi_register_file #(
   
 endmodule
 
+    
+    
+    
+    
+    
+    
 // A LA FIN, REGISTER FILE QUI EST LES 32 REG DE NOTRE RV32I
     
     
@@ -1158,29 +1126,8 @@ package rvxi_pipeline_pkg;
         EXC_RES_TRAP, // redirige l'execution vers le trap manager
         EXC_RES_RETRY
     } exception_resolution_e;
+
     
-    
-/*
-	// pas utile en RV32I
-    typedef enum logic [4:0] {
-        INT_SUPERVISOR_SOFTWARE   = 5'd1,
-        INT_MACHINE_SOFTWARE      = 5'd3,
-        INT_SUPERVISOR_TIMER      = 5'd5,
-        INT_MACHINE_TIMER         = 5'd7,
-        INT_SUPERVISOR_EXTERNAL   = 5'd9,
-        INT_MACHINE_EXTERNAL      = 5'd11
-    } interrupt_code_e;
-*/
-    
-    
-/*    
-    typedef enum logic [1:0] {
-        PC_NEXT   = 2'd0,  // PC + 4
-      	PC_BRANCH = 2'd1,  // branch target / JAL (pour choisir le target_pc)
-        PC_JALR   = 2'd2,  // JALR target (pour choisir le target_pc)
-        PC_TRAP   = 2'd3   // Exeeption / interrupt
-    } pc_sel_e;
-*/
     
     typedef enum logic {
       	CPU_RUNNING = 1'b0,
@@ -1216,7 +1163,10 @@ package rvxi_pipeline_pkg;
         OP_BRANCH   = 7'b1100011,
         OP_JALR     = 7'b1100111,
         OP_JAL      = 7'b1101111,
-        OP_SYSTEM   = 7'b1110011
+        OP_SYSTEM   = 7'b1110011,
+      
+      	OP_I_ALU_32  = 7'b0011011, // pour rv64i, même encodage que I
+		OP_R_TYPE_32 = 7'b0111011  // rv64i, même encodage que R
     } opcode_e;
 
 
@@ -1278,34 +1228,6 @@ package rvxi_pipeline_pkg;
 
     /********/
     
-
-    // régit par un système qui obtient cette struct et, lorsqu'il y a 1, il effectue l'opération ET REMET 0
-    
-    typedef struct packed {
-      	// en gros, enable des registres inter-étages (0 = avance, 1 = stall/gel) C'EST POUR LES REGISTRER, PAS LES ÉTAGES
-      
-      	// potentiellement un autre registre pour le pré-pc
-      	// potentiellement aussi des signaux pour le reg file, imem, dmem... à voir... 
-      
-      	logic stall_all;
-      
-      	logic pc_if_stall;
-        logic if_id_stall;
-        logic id_ex_stall;
-        logic ex_mem_stall;
-        logic mem_wb_stall;
-
-        // flushes (1 = force valid a 0 au prochain front d'horloge), c'est insérer une bulle
-      
-      	logic flush_all;
-      
-        logic if_id_flush;
-        logic id_ex_flush;
-        logic ex_mem_flush;
-    } pipe_ctrl_t; // DEPRECATED
-    
-
-    /********/
     
     
     typedef struct packed {
@@ -2751,6 +2673,8 @@ endmodule
 //		- DMEM — Data Memory, dans MEM, variables, tableaux, pile, structures, etc, pour LOAD et STORE
 //		- Register File — Banque de registres
 
+                                        
+                                        
 
 module rvxi_pipeline #(
     parameter int unsigned IMEM_DEPTH = rvxi_config_pkg::IMEM_DEPTH,
@@ -2813,6 +2737,7 @@ module rvxi_pipeline #(
   
   /********************************************/
     
+    id_ex_t  id_ex_x;
     id_ex_t  id_ex_d;
   
     id_ex_t  id_ex_c0;
@@ -2977,8 +2902,35 @@ module rvxi_pipeline #(
   
   	rv32i_id_stage u_id_stage (
       	.if_id_i  (if_id_q),
-      	.id_ex_o  (id_ex_d)
+      	.id_ex_o  (id_ex_x)
 	);
+  
+  	// faire un intermédiaire car je dois utiliser le imm_gen pour assigner id_ex_t.imm
+  
+  
+  	assign opcode = opcode_e'(instr[6:0]);
+  	// juste pour l'exemple mais il faut extraire la catégorie, fait un module qui permet
+  	// de genre générer un seul ou whatever selon la catégorie d'instruction. 
+  	// un peu comme j'avais fait dans la première version du pipeline, avant celle-ci.
+  
+
+  
+  	logic [XLEN-1:0] generated_imm;
+  
+  	rvxi_imm_gen #(
+      	.XLEN(XLEN)
+    ) u_imm_gen (
+        .inst_i(id_ex_d.instr),
+        .imm_src_i(), // c'est ici le petit problème, il faut envoyer un sel permettant de choisir de quelle catégorie est notre instruction 
+        .imm_o(generated_imm)
+    );
+ 
+  	
+  	always_comb begin
+      	id_ex_d = id_ex_x;
+      	id_ex_d.imm = generated_imm;
+    end
+  
   
   
   	/******************************** ID/EX ***********************************/
@@ -3277,109 +3229,6 @@ module rvxi_pipeline #(
         id_ex_c1.rs2_data = id_ex_c1.uses_rs2
             ? regf_rd_data[id_ex_c1.rs2] : '0;
     end
-  
-  
-  	/**************************************************************************/
-  
-
-
-
-  
-  
-  // APRÈS CA ON MET ICI LE sram pour le IMEM et le DMEM.
-  // de la même facon que ce que l'on fait avec le register file
-  
-  // on se sert du mem_op_e comme sel, on 
-  
-  
-  // PAS RAPPORT, JUSTE POUR L'ÉCRITURE premiere etape, convertir le mem_funct3 3-bit en un strb 4-bit correspondant avec MUX
-  
-  
-  
-  // trouver le offset de l'addresse avec la formule -> offset = adresse mod (XLEN/8)
-  // le decallage est en BYTES, un masque aussi est en BYTES
-  
-  // on determine la taille de la lecture a l'aide du funct3 présent dans le paquet
-  // après, on prepare une plage 64-bit, on place des 1 à partir du debut + offset jusqu'à la fin
-  //	(2 * XLEN, en rv32i c'est 64 tu comprends), dans tous les cas, un accès ne fera pas plus que 2*XLEN
-  
-  // enfin, on découpe en 2 parties, si,
-  //	- la partie de gauche n'a aucun 1: on fait un seul accès et on applique le masque de droite sur le res
-  //	- les deux parties contiennent des 1: on fait deux fetch et on slap le masque composé dessus.
-  
-  // IL FAUT STALL SI ON A DEUX LECTURES, UN CYCLE PAR LECTURE...
-  // FINALEMENT, étecter le désalignement en matériel et lever une exception (trap), c'est le plus simple et le plus standard
-  
-  
-  // NOUVEAU PLAN DE MATCH:
-  // EN GROS ON FAIT TOUT SIMPLEMENT STOPPER LE CPU LORSQU'IL Y A UN ERREUR. (halt)
-  
-  // données/struct à envisager:
-  //	- trap_valid (1 bit) : Passe à 1 dès qu'une exception survient
-  //	- trap_cause (4 bits) : Reprend les codes standards RISC-V pour faciliter le débogage (ex. 0 pour saut non aligné, 2 pour instruction illégale, 3 pour EBREAK, 4 pour lecture non alignée, 6 pour écriture non alignée, 11 pour ECALL). FAIRE UN ENUM
-  //	- trap_pc (32 bits) : instruction ou le pc courant, basically pour log 
-  
-  // ON GELE TOUS LES REGISTRES AVEC GENRE ENABLED && trap (venant du registre trap du pipeline) et on met aussi if (!halted) surt toutes les logiques séquentielles (always_ff) du système.
-  
-  
-  
-  
-  
-  
-  // fucking STRB il est uniquement présent pour l'écriture, LES LECTURES SONT DE 32-BIT
-  
-  
-  
-  // après, on retourne à mem_funct3 (qui indique la taille de l'accès), et on calcule les trois possibilités
-  //	addr_fin = offset + 8, ensuite +16 et ensinf +32, puis on met ça dans un MUX qui choisis en condition du func3
-  
-  // 
-
-  
-  
-  // IMPORTANT
-  // Donc, un load-use (stall) survient lorsqu'il y a une dépendance entre les étages IF/ID et ID/EX (après un LOAD), tandis que le forwarding intervient lorsqu'il y a une dépendance entre ID/EX et EX/MEM (ou MEM/WB).
-
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  // sur le front montant du clock, on achemine le pipeline d'un unité (sauf stall etc..) 
-  
-  
-  
-  // donc a chaque front, le hazard detection unit est callé et il observe tout le monde et réagit en condition
-  // le hazard detection unit et le forwarding unit utilisent tous les deux le même mécanisme de détection de dépendance raw
-  
-  
-  // on stocke tous les registres des etages.
-  
-  // lors d'un front (
-  // 	
-  //	ex_exemple (
-  //	  .in(on met les données du registre précédent donc genre REGISTRE_ID.data)
-  //	  .out(ICI ON MET l'entrée présente dans le REGISTRE_EX pour que les données du registre soit modifiés)
-  //	)
-  //
-  //	lorsqu'on reviendra a la prochaine instruction, les données présentes dans le registre_ex seront celles
-  //	assignés dans le module EX. De plus, en injectant les données courantes dans EX, on peux effectuer
-  //	la fowarding unit en regardant les sources de l'instr5uction courante vs le destination de l'instr precedente.
-  //
-  //	aussi, il faut décider si on met le forwarding unit dans l'inter au même niveau que le registre_ex
-  //	ou on le met dans le EX, ce que je trouve vraiment pas propre.
-  //
-  //) 
-  
-  
   
 
 endmodule
