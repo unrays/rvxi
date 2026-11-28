@@ -34,6 +34,46 @@
 // EN THÉOEIR, REGISTER DEVRAIT INDEXER DES CASES DANS UNE PLAGE, ET NON ÊTRE LA PLAGE, A VOIR...
 
 
+
+
+
+
+
+
+
+
+
+
+
+/*****************************************************************************************************/
+
+
+
+package rvxi_config_pkg;
+
+	parameter int unsigned XLEN = 32;
+	parameter int unsigned INSTR_WIDTH = 32;
+
+	parameter int unsigned NUM_REGS = 32;
+	parameter int unsigned REG_ADDR_WIDTH = $clog2(NUM_REGS);
+
+	parameter int unsigned IMEM_DEPTH = 1024;
+	parameter int unsigned DMEM_DEPTH = 1024;
+
+	parameter logic [XLEN-1:0] RESET_PC = '0;
+
+endpackage
+
+
+
+// NE PAS UTILISER IMPORT, PRIVILÉGIER 
+//		- rvxi_config_pkg::XLEN
+//		- rvxi_config_pkg::DMEM_DATA_WIDTH
+//		- rvxi_config_pkg::NUM_BYTE_LANES
+
+
+
+
 /*****************************************************************************************************/
 
 // le imm est stocké un peu partout dans l'instruction
@@ -1087,7 +1127,7 @@ endmodule
     
     
     
-package rv32_pipeline_pkg;
+package rvxi_pipeline_pkg;
 
     // CONTROL TYPES
     
@@ -1219,9 +1259,9 @@ package rv32_pipeline_pkg;
     
     
     typedef struct packed {
-        logic            valid;
-        exception_code_e cause;
-        logic [31:0]     tval;
+        logic            				  valid;
+        exception_code_e 				  cause;
+      	logic [rvxi_config_pkg::XLEN-1:0] tval;
     } exception_info_t;
     
 
@@ -1285,6 +1325,16 @@ package rv32_pipeline_pkg;
         logic mem_wb_flush;
     } pipe_flush_ctrl_t;
     
+    /********/
+    
+    
+    typedef struct packed {
+        logic                       		  en;
+      	logic [rvxi_config_pkg::XLEN-1:0] 	  addr;
+      	logic [rvxi_config_pkg::XLEN-1:0] 	  wdata;
+        logic [(rvxi_config_pkg::XLEN/8)-1:0] wstrb;
+    } dmem_ctrl_t;
+    
     
     /********/
     
@@ -1307,9 +1357,10 @@ package rv32_pipeline_pkg;
     
     
     
+    // à refactoriser pour faire EXACTEMENT COMME dmem_ctrl_t 
     typedef struct packed {
-        logic [XLEN-1:0] addr;
-        logic [31:0]     instr;
+      	logic [rvxi_config_pkg::XLEN-1:0] 	     addr;
+        logic [rvxi_config_pkg::INSTR_WIDTH-1:0] instr;
     } imem_bus_t;
 
     
@@ -1321,52 +1372,52 @@ package rv32_pipeline_pkg;
     
  
     typedef struct packed {
-        pc_sel_e     pc_sel; // sel pour le mux, est NEXT PAR DÉFAUT
-      	logic [31:0] curr_pc; // c'est le pc courant du registre
-        logic [31:0] target_pc;  // l'adresse calculée par EX (pc_ex + imm ou rs1 + imm)
+        pc_sel_e     					  pc_sel; // sel pour le mux, est NEXT PAR DÉFAUT
+      	logic [rvxi_config_pkg::XLEN-1:0] curr_pc; // c'est le pc courant du registre
+        logic [rvxi_config_pkg::XLEN-1:0] target_pc;  // l'adresse calculée par EX (pc_ex + imm ou rs1 + imm)
     } pc_in_t;
     
     
     // PC -> IF
     
     typedef struct packed {
-        logic            valid;
+        logic        	 valid;
         exception_info_t exception;
 
-        logic [31:0] pc;
+        logic [rvxi_config_pkg::XLEN-1:0] pc;
     } pc_if_t;
     
     
     // IF -> ID
 
     typedef struct packed {
-        logic        	 valid;
+        logic            valid;
         exception_info_t exception;
 
-        logic [31:0] pc;
-        logic [31:0] instr;
+        logic [rvxi_config_pkg::XLEN-1:0] 		 pc;
+        logic [rvxi_config_pkg::INSTR_WIDTH-1:0] instr;
     } if_id_t;
 
 
     // ID -> EX
 
     typedef struct packed {
-        logic        valid;
-        exception_info_t exception;
+        logic        	  valid;
+         exception_info_t exception;
 
-        logic [31:0] pc;
-        logic [31:0] instr;
+        logic [rvxi_config_pkg::XLEN-1:0] 		 pc;
+        logic [rvxi_config_pkg::INSTR_WIDTH-1:0] instr;
 
-        logic [4:0]  rs1;
-        logic [4:0]  rs2;
-        logic [4:0]  rd;
+      	logic [rvxi_config_pkg::REG_ADDR_WIDTH-1:0] rs1;
+        logic [rvxi_config_pkg::REG_ADDR_WIDTH-1:0] rs2;
+        logic [rvxi_config_pkg::REG_ADDR_WIDTH-1:0] rd;
 
         logic        uses_rs1;
         logic        uses_rs2;
 
-        logic [31:0] rs1_data;
-      	logic [31:0] rs2_data; // lu dans register file
-        logic [31:0] imm;
+        logic [rvxi_config_pkg::XLEN-1:0] rs1_data;
+      	logic [rvxi_config_pkg::XLEN-1:0] rs2_data; // lu dans register file
+        logic [rvxi_config_pkg::XLEN-1:0] imm;
 
         alu_a_sel_e  alu_a_sel;
         alu_b_sel_e  alu_b_sel;
@@ -1384,19 +1435,19 @@ package rv32_pipeline_pkg;
 
     // EX -> MEM
 
+
 	typedef struct packed {
         logic        	 valid;
         exception_info_t exception;
 
+        logic [rvxi_config_pkg::XLEN-1:0] pc;
+      logic [rvxi_config_pkg::INSTR_WIDTH-1:0] instr; // maybe redondant encore
 
-        logic [31:0] pc;
-      	logic [31:0] instr; // maybe redondant encore
+        logic [rvxi_config_pkg::XLEN-1:0] alu_result;
+        logic [rvxi_config_pkg::XLEN-1:0] store_data;
+        logic [rvxi_config_pkg::XLEN-1:0] pc_plus4;
 
-        logic [31:0] alu_result;
-        logic [31:0] store_data;
-        logic [31:0] pc_plus4;
-
-        logic [4:0]  rd;
+        logic [rvxi_config_pkg::REG_ADDR_WIDTH-1:0]  rd;
 
         mem_op_e     mem_op;
         logic [2:0]  mem_funct3;
@@ -1409,29 +1460,29 @@ package rv32_pipeline_pkg;
     // MEM -> WB
 
 	typedef struct packed {
-        logic        	 valid;
+        logic       	 valid;
         exception_info_t exception;
 
+        logic [rvxi_config_pkg::XLEN-1:0] pc;
+      logic [rvxi_config_pkg::INSTR_WIDTH-1:0] instr; // maybe redondant
 
-        logic [31:0] pc;
-        logic [31:0] instr;
+        logic [rvxi_config_pkg::XLEN-1:0] wb_data;
+        logic [rvxi_config_pkg::REG_ADDR_WIDTH-1:0]  rd;
 
-        logic [31:0] wb_data;
-        logic [4:0]  rd;
-
-        logic        reg_write; 
+        logic        reg_write;
     } mem_wb_t;
     
     
     // WB -> OUT
     
+
     typedef struct packed {
         logic            valid;
-        exception_t      exception;
+        exception_info_t exception;
 
-        logic [XLEN-1:0] data;
-        logic [4:0]      rd;
-        logic            wr_en;
+        logic [rvxi_config_pkg::XLEN-1:0] 			data;
+        logic [rvxi_config_pkg::REG_ADDR_WIDTH-1:0] rd;
+        logic wr_en;
     } wb_out_t;
     
     
@@ -2558,7 +2609,8 @@ endmodule
     
 
 module rvxi_pipeline #(
-	parameter int unsigned XLEN
+	parameter int unsigned XLEN = rvxi_config_pkg::XLEN
+  	// ajouter les autres trucs
 ) (
 	input logic clk_i,
     input logic rst_n_i
@@ -2728,7 +2780,7 @@ module rvxi_pipeline #(
 	always_comb begin
         pc_if_d.curr_pc   = pc_if_q.pc;
         pc_if_d.pc_sel    = pc_sel_e::PC_NEXT;
-        pc_if_d.target_pc = '0;
+        pc_if_d.target_pc = rvxi_config_pkg::RESET_PC;
     end
   
   
@@ -3023,7 +3075,7 @@ module rvxi_pipeline #(
   
   
   	logic [BYTE_OFFSET_WIDTH-1:0] lane_offset;
-  	assign lane_offset = ex_mem_q.alu_result[BYTE_OFFSET_WIDTH-1:0]
+  	assign lane_offset = ex_mem_q.alu_result[BYTE_OFFSET_WIDTH-1:0];
       
       
   /*************************************************/
@@ -3097,18 +3149,22 @@ module rvxi_pipeline #(
       	.data_o(exc_mux_res)
     );
   	
-  	// FAUT PAS OUBLIER DE VÉRIFIER SI .exception.valid AVANT D'ASSIGNER QUOI QUE CE SOIT 
+  	// FAUT PAS OUBLIER DE VÉRIFIER SI .exception.valid AVANT D'ASSIGNER QUOI QUE CE SOIT comme exception
 
   
   /*************************************************/
 
   // pas besoin de gerer la logique de savoir si on envoie quelque chose dans wdata_i, le wstrb se charge déja de ca a lui tout seul.
   
+  
+    localparam int unsigned DMEM_DATA_WIDTH = XLEN;
+    localparam int unsigned DMEM_DEPTH = 1024;
+
+  
     
     logic [XLEN-1:0] dmem_rdata;
 
     single_port_ram #(
-        .ADDR_WIDTH(XLEN),
         .DATA_WIDTH(DMEM_DATA_WIDTH),
         .DEPTH(DMEM_DEPTH)
     ) u_dmem (
@@ -3158,11 +3214,11 @@ module rvxi_pipeline #(
   	// tout ce qui n'est pas load ou store, ne font absolument rien dans ce étage
   
   
-  	logic 
+  	localparam int unsigned DMEM_DATA_WIDTH = XLEN;
       
   
     single_port_ram #(
-      	.DATA_WIDTH(IMEM_DATA_WIDTH),
+      	.DATA_WIDTH(DMEM_DATA_WIDTH),
       	.DEPTH(IMEM_DEPTH)
     ) u_dmem (
         ,clk_i(clk_i),
@@ -3202,7 +3258,7 @@ module rvxi_pipeline #(
   
     
   
-  	localparam int unsigned IMEM_DEPTH = 1024;
+  	localparam int unsigned IMEM_DEPTH = 1024; // deja dans le rvxi_config_pkg::IMEM_DEPTH
 	localparam int unsigned IMEM_DATA_WIDTH = 32;
   
   
