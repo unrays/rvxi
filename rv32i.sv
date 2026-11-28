@@ -1182,6 +1182,11 @@ package rvxi_pipeline_pkg;
     } pc_sel_e;
 */
     
+    typedef enum logic {
+      	CPU_RUNNING = 1'b0,
+        CPU_HALTED  = 1'b1
+   } cpu_state_e;
+    
     typedef enum logic [1:0] {
         PC_NEXT   = 2'd0, // PC + 4
         PC_TARGET = 2'd1, // choisir le target_pc
@@ -2764,153 +2769,101 @@ module rvxi_pipeline #(
   
   	localparam int unsigned IMEM_DATA_WIDTH = 32;
     localparam int unsigned DMEM_DATA_WIDTH = XLEN
-
-
   
   
   
   
   
-  // pc_in_t
   
-  	pipe_ctrl_t pipe_ctrl; // DEPRECATED, FAUT LE DELETE
+  /**************************** PIPELINE SIGNALS ****************************/
   
-  
-    // + une logique qui recoit le ctrl_pipeline en entrée et reset au front (ou pas, regarder, mais faut que ca reset en tous cas)
-  
-  
-  	pipe_reg_en_t pipe_reg_en;
+    pipe_reg_en_t pipe_reg_en;
   	pipe_instr_valid_t pipe_instr_valid;
   
+  /********************************************/
   
   	pipe_stall_ctrl_t pipe_stall_ctrl_c0;
     pipe_stall_ctrl_t pipe_stall_ctrl_c1;
+    pipe_stall_ctrl_t pipe_stall_ctrl_c2;
   
   	pipe_flush_ctrl_t pipe_flush_ctrl_c0;
   	pipe_flush_ctrl_t pipe_flush_ctrl_c1;
   
-  	 
+  /********************************************/
+  
  	dmem_ctrl_t dmem_ctrl_c0;
   
-  
-/*   
-  	pc_in_t pc_in_raw;
-  	pc_in_t pc_in_d; // entrée dans le pc depuis le pc register
-*/  
-  
-/*  
-    pc_if_t  pc_if_raw;
-  	pc_if_t  pc_if_d, pc_if_q;
-    pc_if_t  pc_if_resolved; // pas nécessaire
-/*
-
-/*  
-    if_id_t  if_id_raw;
-    if_id_t  if_id_d, if_id_q;
-    if_id_t  if_id_resolved; // pas nécessaire
-*/
-  
-/*
-  	id_ex_t  id_ex_raw;
-    id_ex_t  id_ex_d, id_ex_q;
-  	id_ex_t  id_ex_resolved;
-*/
-  
-  
-  // POTENTIELLEMENT CHANGER LES _q et _p pour autre chose
-  
-  /**************************************/
-  
+  /********************************************/
+ 
   	pc_in_t pc_in_d;
   	pc_in_t pc_in_q;
   
-  
-  /**************************************/
+  /********************************************/
   
    	pc_if_t  pc_if_d;
   	pc_if_t  pc_if_c0;  
   	pc_if_t  pc_if_q;
   
-  /**************************************/
+  /********************************************/
      
     if_id_t  if_id_d0; // on dirait qu'il n'est pas utilisé, à inverstiguer 
   	if_id_t  if_id_d;
   	if_id_t  if_id_c0;
   	if_id_t  if_id_q;
   
-  /**************************************/
+  /********************************************/
     
     id_ex_t  id_ex_d;
   
     id_ex_t  id_ex_c0;
   	id_ex_t  id_ex_c1;
   	id_ex_t  id_ex_c2;
+    id_ex_t  id_ex_c2;
   
     id_ex_t  id_ex_q;
   
-  /**************************************/
+  /********************************************/
   
     ex_mem_t  ex_mem_d;
   	ex_mem_t  ex_mem_c0;
   	ex_mem_t  ex_mem_q;
   
-  /**************************************/
+  /********************************************/
   
     mem_wb_t  mem_wb_x;
     mem_wb_t  mem_wb_d;
   	mem_wb_t  mem_wb_c0;
   	mem_wb_t  mem_wb_q;
   
-  /**************************************/
-  
+  /********************************************/
   
   	wb_out_t wb_out_c0;
   
- 
-  
-  /**************************************/
+  /****************************** CPU STATE *********************************/
 
-/*  
-    ex_mem_t ex_mem_raw;
-    ex_mem_t ex_mem_d, ex_mem_q;
-    ex_mem_t ex_mem_resolved; // potentiellement pas nécessaire
-*/
  
-/*
-    mem_wb_t mem_wb_raw;
-    mem_wb_t mem_wb_d, mem_wb_q;
-   	mem_wb_t mem_wb_resolved; // semble pas nécessaire
-*/  
+    cpu_state_e cpu_state_q;
+
+    always_ff @(posedge clk_i or negedge rst_n_i) begin
+        if (!rst_n_i)
+            cpu_state_q <= CPU_RUNNING;
+        else if (halt_req)
+            cpu_state_q <= CPU_HALTED;
+    end
+
   
+    logic halt_req;
+
+    assign halt_req = resolution_directive.source_valid
+                    & wb_out_c0.exception.valid
+                    & (resolution_directive.resolution == EXC_RES_HALT);
+
   
-  	// DEPRECATED, REMPLACÉ PAR wb_out_t
-  	// logic [XLEN-1:0] wb_data_o; // potentiellement faire un struct
-  	// logic [$clog2(XLEN)-1:0] wb_rd_o;
-    // logic wb_we_o;
-  
-   
-  
-  	// c'est ici que se trouve le pc register
-	// et c'est ç partir de lui que par exemple le hazard detection unit coordonne un stall par exepmle
-  	// donc on passe le pc register au hazard.
-  
-  
-  
-  	// in  -> pc_if_d
-  	// out -> pc_if_q
-  
-  
-  // PROCHAIN OBJECTIF, CONSTRUIRE UNE SRAM POUR LE IMEM et DMEM
-  
-  
-  
-  
-  
-  /**************************************************************************/
+  /**************************** PIPELINE CONTROL ****************************/
 
   
     rvxi_pipeline_stall_unit u_pipeline_stall_unit (
-        .pipe_stall_ctrl_i (pipe_stall_ctrl_c1),
+        .pipe_stall_ctrl_i (pipe_stall_ctrl_c2),
 
         .pc_if_en_o        (pipe_reg_en.pc_if_en),
         .if_id_en_o        (pipe_reg_en.if_id_en),
@@ -2930,20 +2883,17 @@ module rvxi_pipeline #(
 
         .pipe_instr_valid_o(pipe_instr_valid)
     );
-  
 
   
-  	/**************************************************************************/
-  
-  	// premier producteur du pc_in
+  	/****************************** PC STAGE **********************************/
+
+
 	always_comb begin
         pc_if_d.curr_pc   = pc_if_q.pc;
         pc_if_d.pc_sel    = pc_sel_e::PC_NEXT;
         pc_if_d.target_pc = rvxi_config_pkg::RESET_PC;
     end
   
-  
-  	// un genre de registre ou quelque chose qui permet de faire suivre le pc courant + les logics pc. (c'est le truc au dessus)
   
     rvxi_pc_stage #(
     	.XLEN(XLEN)
@@ -2953,16 +2903,11 @@ module rvxi_pipeline #(
     );
 
   
-  	/**************************************************************************/
-  
-  	// PC/IF
-  
+  	/******************************** PC/IF ***********************************/
+
   
      always_comb begin
      	pc_if_c0 = pc_if_d; // sert a quoi dans le fond?
-       
-       // POSSIBLEMENT RETIRER LES ASSIGNEMENTS PAR DÉFAUT DES MODULES ET LES METTRE ICI?????
-       // juste une idée, jsp si c'est la meilleure solution!
      end
   
   
@@ -2977,14 +2922,13 @@ module rvxi_pipeline #(
      );
   
   
-  	rvxi_if_stage #( // changer son nom et LES NOMS EN GÉNÉRAL DES ÉTAGES CAR LES ÉTAGES SONT D'AVANTAGE CE QUI EST ICI
-      	;XLEN(XLEN)
+  	rvxi_if_stage #(
+      	.XLEN(XLEN)
     ) u_if_stage (
       	.pc_if_i(pc_if_q),
     	.if_id_o(if_id_d)
 	);
   
-  	
   
   	localparam int unsigned IMEM_DEPTH = 1024;
 	localparam int unsigned IMEM_DATA_WIDTH = 32;
@@ -3009,10 +2953,8 @@ module rvxi_pipeline #(
     );
   
   
-  	/**************************************************************************/
-  
-  	// IF/ID
-  
+  	/******************************** IF/ID ***********************************/
+
   
     always_comb begin
         if_id_c0 = if_id_d;
@@ -3035,42 +2977,37 @@ module rvxi_pipeline #(
   
   	rv32i_id_stage u_id_stage (
       	.if_id_i  (if_id_q),
-      	.id_ex_o  (id_ex_d) // on le sort en _raw pour initier le process à 4 étapes, faire de même partout
+      	.id_ex_o  (id_ex_d)
 	);
   
   
-  
-  	/**************************************************************************/
+  	/******************************** ID/EX ***********************************/
 
- 	// ID/EX
-  
   	
     always_comb begin
-        id_ex_c0 = id_ex_d;
-        id_ex_c0.valid = pipe_instr_valid.id_ex_valid;
+        id_ex_c1 = id_ex_c0;
+        id_ex_c1.valid = pipe_instr_valid.id_ex_valid; // cause problème de sync valid? avec le id_ex_0?
     end
   
     
     register #(
-      	.WIDTH($bits(id_ex_c0))
+      	.WIDTH($bits(id_ex_c1))
     ) u_id_ex_register (
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
       	.en_i	 (pipe_reg_en.id_ex_en),
-      	.data_i  (id_ex_c0),
-      	.data_o  (id_ex_c1)
+      	.data_i  (id_ex_c1),
+      	.data_o  (id_ex_c2)
     );
   
-  
-  
-  
+
 
   	// load-use hazard detection et management unit
     rvxi_interlock_management_unit #(
       	.XLEN(XLEN)
     ) u_interlock_mu (
         .if_id_i(if_id_q),
-      	.id_ex_i(id_ex_c1),
+      	.id_ex_i(id_ex_c2),
       	.pc_if_stall_o(pipe_stall_ctrl_c0.pc_if_stall),
       	.if_id_stall_o(pipe_stall_ctrl_c0.if_id_stall),
       	.id_ex_flush_o(pipe_flush_ctrl_c0.id_ex_flush)
@@ -3079,14 +3016,13 @@ module rvxi_pipeline #(
   
   
     // forwarding logic
-  
   	logic [XLEN-1:0] rs1_fwd;
   	logic [XLEN-1:0] rs2_fwd;
   
     rvxi_bypass_management_unit #(
       	.XLEN(XLEN)
     ) u_bypass_mu (
-     	.id_ex_i(id_ex_c1),
+      	.id_ex_i(id_ex_c2),
      	.ex_mem_i(ex_mem_q),
       	.mem_wb_i(mem_wb_q),
         .fwd_rs1_data_o(rs1_fwd),
@@ -3095,22 +3031,21 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-    	id_ex_c2 = id_ex_c1;
+    	id_ex_c3 = id_ex_c2;
 
-        id_ex_c2.rs1_data = rs1_fwd;
-        id_ex_c2.rs2_data = rs2_fwd;
+        id_ex_c3.rs1_data = rs1_fwd;
+        id_ex_c3.rs2_data = rs2_fwd;
  	end
   
   
   	// branch logic
-  
   	logic br_taken, br_misaligned;
   	logic [XLEN-1:0] br_target;
   
     rvxi_branch_management_unit #(
       	.XLEN(XLEN)
     ) u_branch_mu (
-        .id_ex_i(id_ex_c2),
+      	.id_ex_i(id_ex_c3),
         .taken_o(br_taken),
         .misaligned_o(br_misaligned),
         .target_o(br_target)
@@ -3118,7 +3053,7 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-      	id_ex_q = id_ex_c2;
+      	id_ex_q = id_ex_c3;
         pc_in_q = pc_in_d;
 
         if (br_taken) begin
@@ -3137,45 +3072,16 @@ module rvxi_pipeline #(
     end
   
   
-  
     rvxi_ex_stage #(
       	;XLEN(XLEN)
     ) u_ex_stage (
       	.id_ex_i  (id_ex_q),
       	.ex_mem_o (ex_mem_d)
 	);
-  
-
- 
-  
-  
-  	/**************************************************************************/
-  
-  
-  
-  // faut ajouter le comportement relié à la logique de flush car pour l'instant, il se passe rien
-  // faire un module qui permet d'appliquer les buller sur l'entiereté du pipeline
-  
-  
-  
-  
 
   
-  
-    // le branch unit est une branche parallele au reste du pipeline, il termine par communiquer avec le controlleur de pipeline FIN. 
+	/******************************** EX/MEM **********************************/
 
-  
-  	// JE SUIS RENDU ICI !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-	// AJOUTER ET CONNECTER LE BRANCH_MANAGEMENT_UNIT ICI
-  
-  
-  
-  
-  
-	/**************************************************************************/
-  
-  	// EX/MEM
-  
   
     always_comb begin
         ex_mem_c0 = ex_mem_d;
@@ -3213,7 +3119,7 @@ module rvxi_pipeline #(
     ) u_dmem (
         .clk_i(clk_i),
         .rst_n_i(rst_n_i),
-        .en_i('1),
+      	.en_i(~(halt_req | (cpu_state_q == CPU_HALTED))),
 
       	.addr_i  (dmem_ctrl_c0.addr),
       	.wdata_i (dmem_ctrl_c0.wdata),
@@ -3267,208 +3173,9 @@ module rvxi_pipeline #(
     	mem_wb_d = mem_wb_x;
 		mem_wb_d.wb_data = wb_data_mux_out; 
     end
-  
-  
-  
-  /*
-  
-  	    
-  module rvxi_mem_stage #(
-      parameter int unsigned XLEN  
-  ) (
-    input  ex_mem_t    ex_mem_i,
-  	output dmem_ctrl_t dmem_ctrl_o,
-  	output mem_wb_t    mem_wb_o
-  );
-  
-  
-  */
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-/*  
-    localparam int unsigned DMEM_DATA_WIDTH = XLEN; // laisser comme ça, il n'est pas présent dans le package de toute facon 
-    localparam int unsigned DMEM_DEPTH = 1024;
 
   
-    
-    logic [XLEN-1:0] dmem_rdata;
-
-    single_port_ram #(
-        .DATA_WIDTH(DMEM_DATA_WIDTH),
-        .DEPTH(DMEM_DEPTH)
-    ) u_dmem (
-        .clk_i(clk_i),
-        .rst_n_i(rst_n_i),
-        .en_i('1),
-
-        .addr_i(ex_mem_q.alu_result),
-        .wdata_i(ex_mem_q.store_data << (lane_offset * 8)),
-        .wstrb_i(dmem_wstrb),
-
-        .rdata_o(dmem_rdata)
-    );
-
-  */
-  
-  
-  
-  
-  
-  
-    
-  	// sélectionner et assigner le bon wb_data à partir du wb_sel
-  	// sel de 2 bit permet de faire un mux4
-  
-  
-  // LA SÉLECTION SE FAIT ICI ET ON MET dmem_data dans le MUX
-  
-
-  
-  
-  
-  
-  
-  
- 
-  
-  	// maintenant, c'est bien beau mais il faut gerer si c'est un LOAD, un STORE, ou autre chose
-  	// ya juste le strobe qui est destiné au LOAD, le reste, c'est autant pour LOAD que STORE.
-  
-  
-  	// tout ce qui n'est pas load ou store, ne font absolument rien dans ce étage
-  
-  /*
-  	localparam int unsigned DMEM_DATA_WIDTH = XLEN; // laisser comme ça, il n'est pas présent dans le package de toute facon 
-      
-  
-    single_port_ram #(
-      	.DATA_WIDTH(DMEM_DATA_WIDTH),
-      	.DEPTH(IMEM_DEPTH)
-    ) u_dmem (
-        ,clk_i(clk_i),
-
-        .rst_n_i(rst_n_i),
-      	.en_i('1),
-      
-      	.addr_i(ex_mem_q.alu_result),
-      	.wdata_i('0), // ex_mem_q.store_data mais uniquement pour instructions STORE
-      	.wstrb_i(dmem_store_wstrb),
-      
-      .rdata_o(dmem_store_wstrb.wb_data)
-    );
-  */
-  
-  
-      
-      
-      
-  
-    // pas besoin de calculer le word_index, on fait juste mettre directement le alu_result dans le u_dmem
-  
-  
-  
-	// on écrit la lecture dans mem_wb.wb_data
-  
-  
-  // en rv32i, le single_port_ram opere sur 4 lanes a la fois
-  // en rv64i, c'est 8.
-  
-  
-  
-  
-  
-  
-  
-  
-    
-  
-  
-  
-  
-  
-  	//logic [IMEM_DATA_WIDTH-1:0] imem_instr;
-
-    single_port_ram #(
-      	.DATA_WIDTH(IMEM_DATA_WIDTH),
-      	.DEPTH(IMEM_DEPTH)
-    ) u_imem (
-        ,clk_i(clk_i),
-
-        .rst_n_i(rst_n_i),
-      	.en_i('1),
-      
-      	.addr_i(if_id_d.pc),
-      	.wdata_i('0),
-      	.wstrb_i('0),
-      
-      	.rdata_o(imem_instr)
-    );
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  /*
-/spram
-module single_port_ram #(
-    parameter int DATA_WIDTH,
-    parameter int DEPTH = 1024
-) (
-    input  logic        clk_i,
-  
-  	input  logic 		rst_n_i,
-  	input  logic 		en_i,
-
-  	input  logic [DATA_WIDTH-1:0]      addr_i,
-  	input  logic [DATA_WIDTH-1:0] 	   wdata_i,
-  	input  logic [(DATA_WIDTH/8)-1:0]  wstrb_i, // Write Strobe Input
-
-    output logic [DATA_WIDTH-1:0] rdata_o
-);
-  // genre check pour qu'il soit puissance 
-  
-  
-  	logic [DATA_WIDTH-1:0] mem [0:DEPTH-1];
-  assign rdata_o = mem[addr_i >> 2]; // ici le >> 2 est pour 32-bit, il faut l'adapter pour XLEN
-
-  
-  	logic [DATA_WIDTH-1:0] wstrb_expanded;
-  
-    for (genvar i = 0; i < $bits(wstrb_i); i++) begin
-    	assign wstrb_expanded[i*8 +: 8] = {8{wstrb_i[i]}};
-	end
-  
-    always_ff @(posedge clk_i or negedge rst_n_i) begin
-    	if (!rst_n_i) rdata_o <= '0;
-      	else if (en_i) mem[addr_i >> 2] <= wdata_i & wstrb_expanded;      
-    end
-  
-endmodule
-  
-  */
-  
-  
-  
-  
-  	/**************************************************************************/
-  
-  	// MEM/WB
+	/******************************** MEM/WB *********************************/  
 
   
     always_comb begin
@@ -3495,13 +3202,8 @@ endmodule
       	.wb_out_o (wb_out_c0)
     );
   
-  	// ICI APRÈS LE WB, IL FAUT METTRE LE EXCEPTION MANAGER UNIT POUR TRIGER LES EXCEPTIONS
-  	// c'est toujours la première exception qui a le dessu sur les prochaines 
   
-  
-  
-  
-   /**************************************************************************/
+   /************************** EXCEPTION MANAGEMENT **************************/
 
   
   	exception_directive_t resolution_directive;
@@ -3531,20 +3233,15 @@ endmodule
     );
   
   
-	// potentiellement faire un état au cpu, et aussi faire un interface de controle pour cet état.
-  	// c'est utile pour par exemple le mettre en état HALTED ou bien RESET, etc...
-  
+    always_comb begin
+      	pipe_stall_ctrl_c2 = pipe_stall_ctrl_c1;
+      	pipe_stall_ctrl_c2.stall_all = pipe_stall_ctrl_c1.stall_all
+                                  	 | (cpu_state_q == CPU_HALTED);
+    end
 
-  	/**************************************************************************/
-  
-  
-  
-  
-  
-  	// le reste, à voir
-  
-  
-  	// ON APPEL LE REGISTER FILE UNE SEULE FOIS EN BAS ICI POUR LE IF ET WB EN MÊME TEMPS
+
+  	/**************************** REGISTER FILE *******************************/
+
   
   	logic [XLEN-1:0] regf_wr_en;
   
@@ -3557,25 +3254,35 @@ endmodule
     );
   
   
-  	logic [XLEN-1:0][XLEN-1:0] regf_rd_data; // NUM_REGS × XLEN  
+  	logic [NUM_REGS-1:0][XLEN-1:0] regf_rd_data;
 
     rvxi_register_file #(
       	.XLEN(XLEN)
     ) u_register_file (
         .clk_i    (clk_i),
-      	.en_i     (1'b1), // potentiellement faire une variable de controle pour le EN du reg file
-      	.rst_n_i  ({XLEN{rst_n_i}}),
-      	.wr_en_i  (regf_wr_en & {XLEN{wb_out_c0.wr_en}}),
-      	.wr_data_i({XLEN{wb_out_c0.data}}),
+      	.en_i     (wb_out_c0.wr_en & ~(halt_req | (cpu_state_q == CPU_HALTED))),
+      	.rst_n_i  ({NUM_REGS{rst_n_i}}),
+      	.wr_en_i  (regf_wr_en & {NUM_REGS{wb_out_c0.wr_en}}),
+      	.wr_data_i({NUM_REGS{wb_out_c0.data}}),
         .rd_data_o(regf_rd_data)
     );
+  
+
+    always_comb begin
+        id_ex_c1 = id_ex_c0;
+
+        id_ex_c1.rs1_data = id_ex_c1.uses_rs1
+            ? regf_rd_data[id_ex_c1.rs1] : '0;
+
+        id_ex_c1.rs2_data = id_ex_c1.uses_rs2
+            ? regf_rd_data[id_ex_c1.rs2] : '0;
+    end
+  
+  
+  	/**************************************************************************/
+  
 
 
-    assign id_ex_dd.rs1_data = id_ex_dd.uses_rs1 // vérifier la synchronisation de la logique combinatoire, dd a vraiment pas rapport!
-        ? regf_rd_data[id_ex_dd.rs1] : '0;
- 
-    assign id_ex_dd.rs2_data = id_ex_dd.uses_rs2 // same thing ici
-        ? regf_rd_data[id_ex_dd.rs2] : '0;
 
   
   
