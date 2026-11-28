@@ -165,8 +165,11 @@ module single_port_ram #(
   // genre check pour qu'il soit puissance 
   
   
+  	localparam int unsigned ADDR_SHIFT = $clog2(DATA_WIDTH/8);
+  
+  
   	logic [DATA_WIDTH-1:0] mem [0:DEPTH-1];
-  assign rdata_o = mem[addr_i >> 2]; // ici le >> 2 est pour 32-bit, il faut l'adapter pour XLEN
+  	assign rdata_o = mem[addr_i >> ADDR_SHIFT] & {DATA_WIDTH{rst_n_i}};
 
   
   	logic [DATA_WIDTH-1:0] wstrb_expanded;
@@ -175,12 +178,17 @@ module single_port_ram #(
     	assign wstrb_expanded[i*8 +: 8] = {8{wstrb_i[i]}};
 	end
   
-    always_ff @(posedge clk_i or negedge rst_n_i) begin
-    	if (!rst_n_i) rdata_o <= '0;
-      	else if (en_i) mem[addr_i >> 2] <= wdata_i & wstrb_expanded;      
+    always_ff @(posedge clk_i) begin
+      	if (en_i) mem[addr_i >> ADDR_SHIFT] <= (mem[addr_i >> ADDR_SHIFT] & ~wstrb_expanded)
+          								 	 | (wdata_i & wstrb_expanded);      
     end
   
 endmodule
+    
+    
+    
+    
+    
     
     
     
@@ -284,6 +292,8 @@ endmodule
 */
     
     
+    
+    // DEPRECATED, JE NE M'EN SUIS JAMAIS RÉELLEMENT SERVI ;-;
 module riscv_nc_pc_reg #(
 	parameter int unsigned XLEN
 ) (
@@ -313,6 +323,7 @@ module riscv_nc_pc_reg #(
 endmodule
     
     
+    // DEPRECATED, MÊME RAISON ;-;
     
 module rv32i_pc_reg (
   	input  logic clk_i,
@@ -3090,6 +3101,35 @@ module rvxi_pipeline #(
 
   
   /*************************************************/
+
+  // pas besoin de gerer la logique de savoir si on envoie quelque chose dans wdata_i, le wstrb se charge déja de ca a lui tout seul.
+  
+    
+    logic [XLEN-1:0] dmem_rdata;
+
+    single_port_ram #(
+        .ADDR_WIDTH(XLEN),
+        .DATA_WIDTH(DMEM_DATA_WIDTH),
+        .DEPTH(DMEM_DEPTH)
+    ) u_dmem (
+        .clk_i(clk_i),
+        .rst_n_i(rst_n_i),
+        .en_i('1),
+
+        .addr_i(ex_mem_q.alu_result),
+        .wdata_i(ex_mem_q.store_data << (lane_offset * 8)),
+        .wstrb_i(dmem_wstrb),
+
+        .rdata_o(dmem_rdata)
+    );
+
+  
+  
+  
+  
+  
+  
+  
   
   
   
