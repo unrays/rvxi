@@ -1329,7 +1329,6 @@ package rvxi_pipeline_pkg;
     
     
     typedef struct packed {
-        logic                       		  en;
       	logic [rvxi_config_pkg::XLEN-1:0] 	  addr;
       	logic [rvxi_config_pkg::XLEN-1:0] 	  wdata;
         logic [(rvxi_config_pkg::XLEN/8)-1:0] wstrb;
@@ -1919,14 +1918,18 @@ module rvxi_ex_stage #(
       
 endmodule
     
+
     
     
-// XLEN
+    
+    
+
 module rvxi_mem_stage #(
 	parameter int unsigned XLEN  
 ) (
-    input  ex_mem_t ex_mem_i,
-  	output mem_wb_t mem_wb_o
+    input  ex_mem_t    ex_mem_i,
+  	output dmem_ctrl_t dmem_ctrl_o,
+  	output mem_wb_t    mem_wb_o
 );
   
     initial begin
@@ -1936,7 +1939,6 @@ module rvxi_mem_stage #(
   
   
     assign mem_wb_o.valid = ex_mem_i.valid;
-    assign mem_wb_o.exception = ex_mem_i.exception;
 
     assign mem_wb_o.pc = ex_mem_i.pc;
     assign mem_wb_o.instr = ex_mem_i.instr;
@@ -1944,32 +1946,114 @@ module rvxi_mem_stage #(
   	assign mem_wb_o.rd = ex_mem_i.rd;
   	assign mem_wb_o.reg_write = ex_mem_i.reg_write;
   
-  	// reste a assigner wb_data avec la logique j'imagine
+
   
   
-  	logic byte_aligned; // mettre la taille lol, pas certain que ca va rester la par contre
-  	logic half_aligned;
-  	logic word_aligned;
-  	logic dword_aligned;
+   	localparam int unsigned NUM_BYTE_LANES = XLEN / 8;
+  
+    localparam int unsigned BYTE_OFFSET_WIDTH = $clog2(XLEN / 8);
+    localparam int unsigned ACCESS_SIZE_WIDTH = BYTE_OFFSET_WIDTH + 1;
+  	
+  
+    logic [ACCESS_SIZE_WIDTH-1:0] access_size;
+  	assign access_size = ACCESS_SIZE_WIDTH'(1) << ex_mem_i.mem_funct3[1:0];
   
   
-  	assign byte_aligned  = 1'b1;
-    assign half_aligned  = (addr[0]   == '0);
-    assign word_aligned  = (addr[1:0] == '0);
-    assign dword_aligned = (addr[2:0] == '0);
+  	logic [NUM_BYTE_LANES-1:0] byte_mask;
+  	assign byte_mask = (1 << access_size) - 1; // low bit mask generation, 0100 vers 0011 par exemple
   
   
+  	logic [BYTE_OFFSET_WIDTH-1:0] lane_offset;
+  	assign lane_offset = ex_mem_i.alu_result[BYTE_OFFSET_WIDTH-1:0];
+      
+      
   
-  
-  
-  
-  
-  // dans le fond ici c'est la même logique, on ne fait que passer les arguments
-  // comme dans le WB. L'accès à la DMEM se fera à l'extérieur, dans le pipeline.
-  
+    
+  	logic addr_aligned;
+  	assign addr_aligned = (lane_offset % access_size) == 0;
   
       
+    logic [NUM_BYTE_LANES-1:0] dmem_store_wstrb;
+  	assign dmem_store_wstrb =  byte_mask << lane_offset;
+ 
+  
+  	logic [NUM_BYTE_LANES-1:0] dmem_wstrb_mux_bus [3];
+  
+    assign dmem_wstrb_mux_bus = '{
+        '0,               // NONE
+        '0,               // LOAD
+        dmem_store_wstrb  // STORE
+    };
+  
+  
+  	logic [NUM_BYTE_LANES-1:0] dmem_wstrb;
+  
+    mux_nto1 #(
+      	.NB_IN($size(dmem_wstrb_mux_bus)),
+     	.DATA_WIDTH(NUM_BYTE_LANES)
+    ) u_dmem_wstrb_mux (
+      	.sel_i(ex_mem_i.mem_op),
+        .data_i(dmem_wstrb_mux_bus),
+      	.data_o(dmem_wstrb)
+    );
+  
+  	assign dmem_ctrl_o.wstrb = dmem_wstrb
+      						 & {NUM_BYTE_LANES{ex_mem_i.valid}}
+      						 & {NUM_BYTE_LANES{addr_aligned}}
+      						 & {NUM_BYTE_LANES{~ex_mem_i.exception.valid}};
+
+
+  
+  
+  	exception_info_t st_addr_misalign_exc; 
+  	exception_info_t ld_addr_misalign_exc;
+  
+  	assign st_addr_misalign_exc = '{
+        valid : '1,
+        cause : exception_code_e::EXC_STORE_ADDR_MISALIGNED,
+      	tval  : ex_mem_i.alu_result
+    };
+  
+    assign ld_addr_misalign_exc = '{
+        valid : '1,
+        cause : exception_code_e::EXC_LOAD_ADDR_MISALIGNED,
+      	tval  : ex_mem_i.alu_result
+    };
+  
+  	
+  	logic [$bits(exception_info_t)-1:0] addr_align_exc_mux_bus [3];
+  
+    assign addr_align_exc_mux_bus = '{
+        ex_mem_i.exception,   // NONE
+        ld_addr_misalign_exc, // LOAD
+        st_addr_misalign_exc  // STORE
+    };
+    
+  
+  	logic [$bits(ex_mem_i.mem_op)-1:0] align_exc_mux_sel;
+  	assign align_exc_mux_sel = ex_mem_i.mem_op
+    					     & {$bits(mem_op_e){~addr_aligned}}
+   						     & {$bits(mem_op_e){~ex_mem_i.exception.valid}};
+  
+    mux_nto1 #(
+      	.NB_IN($size(addr_align_exc_mux_bus)),
+      	.DATA_WIDTH($bits(exception_info_t))
+    ) u_addr_align_exc_mux (
+        .sel_i(align_exc_mux_sel),
+        .data_i(addr_align_exc_mux_bus),
+      	.data_o(mem_wb_o.exception)
+    );
+  	
+  
+  
+  
+    assign dmem_ctrl_o.addr = ex_mem_i.alu_result;
+  	assign dmem_ctrl_o.wdata = ex_mem_i.store_data << (lane_offset * 8);
+      
 endmodule
+
+    
+    
     
     
     
@@ -2606,21 +2690,35 @@ endmodule
 //		- Register File — Banque de registres
 
 
-    
-
 module rvxi_pipeline #(
-	parameter int unsigned XLEN = rvxi_config_pkg::XLEN
-  	// ajouter les autres trucs
+    parameter int unsigned IMEM_DEPTH = rvxi_config_pkg::IMEM_DEPTH,
+    parameter int unsigned DMEM_DEPTH = rvxi_config_pkg::DMEM_DEPTH,
+    parameter logic [rvxi_config_pkg::XLEN-1:0] RESET_PC = rvxi_config_pkg::RESET_PC
 ) (
-	input logic clk_i,
-    input logic rst_n_i
-  
-  	// io
+  	input logic clk_i,
+   	input logic rst_n_i
 );
-    
+  
+    localparam int unsigned XLEN = rvxi_config_pkg::XLEN; // déja présent partout
+    localparam int unsigned INSTR_WIDTH = rvxi_config_pkg::INSTR_WIDTH; // a adapter partout
+    localparam int unsigned NUM_REGS = rvxi_config_pkg::NUM_REGS; // i guess aussi
+    localparam int unsigned REG_ADDR_WIDTH = rvxi_config_pkg::REG_ADDR_WIDTH; // aussi
+  
+  
+  	localparam int unsigned IMEM_DATA_WIDTH = 32;
+    localparam int unsigned DMEM_DATA_WIDTH = XLEN
+
+
+  
+  
+  
+  
+  
   // pc_in_t
   
   	pipe_ctrl_t pipe_ctrl; // DEPRECATED, FAUT LE DELETE
+  
+  
     // + une logique qui recoit le ctrl_pipeline en entrée et reset au front (ou pas, regarder, mais faut que ca reset en tous cas)
   
   
@@ -2633,6 +2731,9 @@ module rvxi_pipeline #(
   
   	pipe_flush_ctrl_t pipe_flush_ctrl_c0;
   	pipe_flush_ctrl_t pipe_flush_ctrl_c1;
+  
+  	 
+ 	dmem_ctrl_t dmem_ctrl_c0;
   
   
 /*   
@@ -2675,7 +2776,7 @@ module rvxi_pipeline #(
   
   /**************************************/
      
-    if_id_t  if_id_d0;
+    if_id_t  if_id_d0; // on dirait qu'il n'est pas utilisé, à inverstiguer 
   	if_id_t  if_id_d;
   	if_id_t  if_id_c0;
   	if_id_t  if_id_q;
@@ -2698,6 +2799,7 @@ module rvxi_pipeline #(
   
   /**************************************/
   
+    mem_wb_t  mem_wb_x;
     mem_wb_t  mem_wb_d;
   	mem_wb_t  mem_wb_c0;
   	mem_wb_t  mem_wb_q;
@@ -3035,129 +3137,106 @@ module rvxi_pipeline #(
     );
 
 
-    rvxi_mem_stage #(
-      	;XLEN(XLEN)
+  // deprec
+  rvxi_mem_stage #( 
+      	.XLEN(XLEN)
     ) u_mem_stage (
       	.ex_mem_i (ex_mem_q),
-      .mem_wb_o (mem_wb_d) // faire en faire un intermédiaire car il passe ensuite dans le dmem
+        .mem_wb_o (mem_wb_d) // faire en faire un intermédiaire car il passe ensuite dans le dmem
     );
   
   
   
-    // Chaque bit du wstrb contrôle exactement une byte lane.
-  
-  // mon addresse est alu_result
+  	// dmem_ctrl_c0
   
   
-  
-  
-  
-  
-  	localparam int unsigned NUM_BYTE_LANES = XLEN / 8;
-  
-    localparam int unsigned BYTE_OFFSET_WIDTH = $clog2(XLEN / 8);
-    localparam int unsigned ACCESS_SIZE_WIDTH = BYTE_OFFSET_WIDTH + 1;
-  
-
-  /*************************************************/
-
-  
-  	logic [ACCESS_SIZE_WIDTH-1:0] access_size;
-  	assign access_size = ACCESS_SIZE_WIDTH'(1) << funct3[1:0];
-  
-  
-  
-  /*************************************************/
-
-
-  	logic [NUM_BYTE_LANES-1:0] access_size;
-  	assign byte_mask = (1 << access_size) - 1; // low bit mask generation, 0100 vers 0011 par exemple
-  
-  
-  	logic [BYTE_OFFSET_WIDTH-1:0] lane_offset;
-  	assign lane_offset = ex_mem_q.alu_result[BYTE_OFFSET_WIDTH-1:0];
-      
-      
-  /*************************************************/
-      
-      
-    logic [NUM_BYTE_LANES-1:0] dmem_store_wstrb;
-  	assign dmem_store_wstrb =  byte_mask << lane_offset;
- 
-  
-  	logic [NUM_BYTE_LANES-1:0] dmem_wstrb_mux_bus [3];
-  
-    assign dmem_wstrb_mux_bus = '{
-        '0,               // NONE
-        '0,               // LOAD
-        dmem_store_wstrb  // STORE
-    };
-  
-  
-  	logic [NUM_BYTE_LANES-1:0] dmem_wstrb; // si je fais un structure pour out mem, ca sera un champ .out
-
-    mux_nto1 #(
-      	.NB_IN($size(dmem_wstrb_mux_bus)),
-     	.DATA_WIDTH(NUM_BYTE_LANES)
-    ) u_dmem_wstrb_mux (
-      	.sel_i(ex_mem_q.mem_op),
-        .data_i(dmem_wstrb_mux_bus),
-      	.data_o(dmem_wstrb)
+    rvxi_mem_stage #( 
+      	.XLEN(XLEN)
+    ) u_mem_stage (
+      	.ex_mem_i    (ex_mem_q),
+      	.dmem_ctrl_o (dmem_ctrl_c0),
+      	.mem_wb_o 	 (mem_wb_x)
     );
   
+    
   
-  /*************************************************/
-  
-  
-    logic addr_aligned;
-  	assign addr_aligned = (lane_offset % access_size) == 0;
-  
-  
-  	exception_info_t st_addr_misalign_exc; 
-  	exception_info_t ld_addr_misalign_exc
-  
-  	assign st_addr_misalign_exc = '{
-        valid : '1,
-        cause : exception_code_e::EXC_STORE_ADDR_MISALIGNED,
-      	tval  : ex_mem_q.alu_result
-    };
-  
-    assign ld_addr_misalign_exc = '{
-        valid : '1,
-        cause : exception_code_e::EXC_LOAD_ADDR_MISALIGNED,
-      	tval  : ex_mem_q.alu_result
-    };
-  
-  	
-  	logic [$bits(exception_info_t)-1:0] addr_align_exc_mux_bus [3];
-  
-    assign addr_align_exc_mux_bus = '{
-        ex_mem_q.exception,   // NONE
-        ld_addr_misalign_exc, // LOAD
-        st_addr_misalign_exc  // STORE
-    };
-  
-  
-  	exception_info_t exc_mux_res; // même chose, si on a à faire des output, s'en serait un
-  
-    mux_nto1 #(
-      	.NB_IN($size(addr_align_exc_mux_bus)),
-      	.DATA_WIDTH($bits(exception_info_t))
-    ) u_addr_align_exc_mux (
-      	.sel_i(ex_mem_q.mem_op),
-        .data_i(addr_align_exc_mux_bus),
-      	.data_o(exc_mux_res)
+    single_port_ram #(
+        .DATA_WIDTH(DMEM_DATA_WIDTH),
+    	.DEPTH(DMEM_DEPTH)
+    ) u_dmem (
+        .clk_i(clk_i),
+        .rst_n_i(rst_n_i),
+        .en_i('1),
+
+      	.addr_i  (dmem_ctrl_c0.addr),
+      	.wdata_i (dmem_ctrl_c0.wdata),
+      	.wstrb_i (dmem_ctrl_c0.wstrb),
+
+        .rdata_o (dmem_rdata)
     );
   	
-  	// FAUT PAS OUBLIER DE VÉRIFIER SI .exception.valid AVANT D'ASSIGNER QUOI QUE CE SOIT comme exception
+  
+  
+    
+  	logic [XLEN-1:0] wb_none_data;
+  	assign wb_none_data = '0;
+  
+    
+  	logic [XLEN-1:0] wb_data_mux_bus [4];
 
+    assign wb_data_mux_bus = '{
+        wb_none_data,        // WB_NONE
+        ex_mem_q.alu_result, // WB_ALU
+        dmem_rdata, 		 // WB_MEM
+      	ex_mem_q.pc_plus4    // WB_PC4
+    };
   
-  /*************************************************/
-
-  // pas besoin de gerer la logique de savoir si on envoie quelque chose dans wdata_i, le wstrb se charge déja de ca a lui tout seul.
+  
+  	logic [XLEN-1:0] wb_data_mux_out;
+  
+   	mux_nto1 #(
+      	.NB_IN($size(wb_data_mux_bus)),
+      	.DATA_WIDTH(XLEN)
+    ) u_wb_data_dispatch_mux (
+      	.sel_i(ex_mem_q.wb_sel),
+        .data_i(wb_data_mux_bus),
+      	.data_o(wb_data_mux_out)
+    );
   
   
-    localparam int unsigned DMEM_DATA_WIDTH = XLEN;
+	always_comb begin
+    	mem_wb_d = mem_wb_x;
+		mem_wb_d.wb_data = wb_data_mux_out; 
+    end
+  
+  
+  
+  /*
+  
+  	    
+  module rvxi_mem_stage #(
+      parameter int unsigned XLEN  
+  ) (
+    input  ex_mem_t    ex_mem_i,
+  	output dmem_ctrl_t dmem_ctrl_o,
+  	output mem_wb_t    mem_wb_o
+  );
+  
+  
+  */
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+/*  
+    localparam int unsigned DMEM_DATA_WIDTH = XLEN; // laisser comme ça, il n'est pas présent dans le package de toute facon 
     localparam int unsigned DMEM_DEPTH = 1024;
 
   
@@ -3179,33 +3258,28 @@ module rvxi_pipeline #(
         .rdata_o(dmem_rdata)
     );
 
+  */
   
   
   
   
   
   
+    
+  	// sélectionner et assigner le bon wb_data à partir du wb_sel
+  	// sel de 2 bit permet de faire un mux4
   
   
+  // LA SÉLECTION SE FAIT ICI ET ON MET dmem_data dans le MUX
   
-  
-	always_comb begin
-      
-      
-      
-      
-      
-      
-      
-      
-    end
+
   
   
   
   
   
   
-  
+ 
   
   	// maintenant, c'est bien beau mais il faut gerer si c'est un LOAD, un STORE, ou autre chose
   	// ya juste le strobe qui est destiné au LOAD, le reste, c'est autant pour LOAD que STORE.
@@ -3213,8 +3287,8 @@ module rvxi_pipeline #(
   
   	// tout ce qui n'est pas load ou store, ne font absolument rien dans ce étage
   
-  
-  	localparam int unsigned DMEM_DATA_WIDTH = XLEN;
+  /*
+  	localparam int unsigned DMEM_DATA_WIDTH = XLEN; // laisser comme ça, il n'est pas présent dans le package de toute facon 
       
   
     single_port_ram #(
@@ -3232,7 +3306,7 @@ module rvxi_pipeline #(
       
       .rdata_o(dmem_store_wstrb.wb_data)
     );
-  
+  */
   
   
       
@@ -3258,8 +3332,6 @@ module rvxi_pipeline #(
   
     
   
-  	localparam int unsigned IMEM_DEPTH = 1024; // deja dans le rvxi_config_pkg::IMEM_DEPTH
-	localparam int unsigned IMEM_DATA_WIDTH = 32;
   
   
   
