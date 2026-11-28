@@ -2051,6 +2051,63 @@ module rvxi_mem_stage #(
   	assign dmem_ctrl_o.wdata = ex_mem_i.store_data << (lane_offset * 8);
       
 endmodule
+    
+    
+    
+    
+    
+module rvxi_load_formatter #(
+    parameter int unsigned XLEN
+) (
+    input  logic [XLEN-1:0] addr_i,
+    input  logic [XLEN-1:0] rdata_i,
+    input  logic [2:0]      funct3_i,
+
+    output logic [XLEN-1:0] load_data_o
+);
+  
+    initial begin
+   		assert (XLEN == 32 || XLEN == 64)
+        	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
+   	end
+
+    localparam int unsigned NUM_BYTE_LANES = XLEN / 8;
+    localparam int unsigned BYTE_OFFSET_WIDTH = $clog2(NUM_BYTE_LANES);
+    localparam int unsigned ACCESS_SIZE_WIDTH = BYTE_OFFSET_WIDTH + 1;
+
+
+    logic [BYTE_OFFSET_WIDTH-1:0] lane_offset;
+    assign lane_offset = addr_i[BYTE_OFFSET_WIDTH-1:0];
+
+
+    logic [ACCESS_SIZE_WIDTH-1:0] access_size;
+    assign access_size = ACCESS_SIZE_WIDTH'(1) << funct3_i[1:0];
+
+
+    logic unsigned_load;
+    assign unsigned_load = funct3_i[2];
+  
+  	
+  	logic [$clog2(XLEN)-1:0] shift;
+  	assign shift = lane_offset * 8;
+  
+  	logic [XLEN-1:0] shifted_rdata;
+  	assign shifted_rdata = rdata_i >> shift;
+ 
+  
+    logic [XLEN-1:0] data_mask;
+  	assign data_mask = (XLEN'(1) << (access_size * 8)) - 1;
+  
+    logic [XLEN-1:0] extracted_data;
+    assign extracted_data = shifted_rdata & data_mask;
+  
+  	logic sign_bit;
+	assign sign_bit = extracted_data[(access_size * 8) - 1];
+  
+  
+  	assign load_data_o = extracted_data | (~data_mask & {XLEN{sign_bit & ~unsigned_load}});
+
+endmodule
 
     
     
@@ -3137,18 +3194,6 @@ module rvxi_pipeline #(
     );
 
 
-  // deprec
-  rvxi_mem_stage #( 
-      	.XLEN(XLEN)
-    ) u_mem_stage (
-      	.ex_mem_i (ex_mem_q),
-        .mem_wb_o (mem_wb_d) // faire en faire un intermédiaire car il passe ensuite dans le dmem
-    );
-  
-  
-  
-  	// dmem_ctrl_c0
-  
   
     rvxi_mem_stage #( 
       	.XLEN(XLEN)
@@ -3158,7 +3203,9 @@ module rvxi_pipeline #(
       	.mem_wb_o 	 (mem_wb_x)
     );
   
-    
+  
+  
+  	logic [XLEN-1:0] dmem_rdata;
   
     single_port_ram #(
         .DATA_WIDTH(DMEM_DATA_WIDTH),
@@ -3174,7 +3221,19 @@ module rvxi_pipeline #(
 
         .rdata_o (dmem_rdata)
     );
-  	
+  
+  
+  
+  	logic [XLEN-1:0] dmem_fmt_rdata;
+  
+  	rvxi_load_formatter #( 
+      	.XLEN(XLEN)
+    ) u_load_formatter_stage (
+        .addr_i(dmem_ctrl_c0.addr),
+        .rdata_i(dmem_rdata),
+        .funct3_i(ex_mem_q.mem_funct3),
+      	.load_data_o(dmem_fmt_rdata)
+    );
   
   
     
@@ -3187,7 +3246,7 @@ module rvxi_pipeline #(
     assign wb_data_mux_bus = '{
         wb_none_data,        // WB_NONE
         ex_mem_q.alu_result, // WB_ALU
-        dmem_rdata, 		 // WB_MEM
+        dmem_fmt_rdata, 	 // WB_MEM
       	ex_mem_q.pc_plus4    // WB_PC4
     };
   
@@ -3203,7 +3262,7 @@ module rvxi_pipeline #(
       	.data_o(wb_data_mux_out)
     );
   
-  
+ 
 	always_comb begin
     	mem_wb_d = mem_wb_x;
 		mem_wb_d.wb_data = wb_data_mux_out; 
