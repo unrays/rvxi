@@ -1529,18 +1529,54 @@ module rv32i_id_stage (
     assign id_ex_o.instr = if_id_i.instr;
   
   
+
+  	logic opcode_e instr_opcode;
+  	assign instr_opcode = opcode_e'(if_id_i.instr[6:0]);
   
-    opcode_e instr_op_code;
-    assign instr_op_code = if_id_i.instr[6:0];
+
+  	logic [2:0] decode_mux_sel;
+
+    assign imm_src[2] = (instr_opcode[2] & instr_opcode[4])
+                      | (instr_opcode[3] & instr_opcode[6]);
+
+    assign imm_src[1] = instr_opcode[5] & ~instr_opcode[2] & ~instr_opcode[4];
+
+    assign imm_src[0] = instr_opcode[6]
+                      | (~instr_opcode[2] & ~instr_opcode[5])
+                      | (~instr_opcode[4] & ~instr_opcode[5]);
+  
+  
+  
+  	id_ex_t extracted_r_type;
+    id_ex_t i_type_instr;
+    id_ex_t s_type_instr;
+    id_ex_t b_type_instr;
+    id_ex_t u_type_instr;
+    id_ex_t j_type_instr;
+  
+  
+  
+    assign extracted_r_type = '{
+    	rs1 : instr[19:15],
+      	rs2 : instr[24:20],
+      	rd  : instr[11:7],
+      	default : '0
+    };
+  
+  	// le func7 permet de sélectionner quel alu op faire.
+  
+  
+  
+  
 
   
     // mettre la logique de précalcul des imm ici, mais pas dans always_comb
 
-    logic [31:0] imm_i;
-    logic [31:0] imm_s;
-    logic [31:0] imm_b;
-    logic [31:0] imm_u;
-    logic [31:0] imm_j;
+    //logic [31:0] imm_i;
+    //logic [31:0] imm_s;
+    //logic [31:0] imm_b;
+    //logic [31:0] imm_u;
+    //logic [31:0] imm_j;
   
   
   	// genre faire un module qui permet de savoir quel
@@ -2905,14 +2941,20 @@ module rvxi_pipeline #(
       	.id_ex_o  (id_ex_x)
 	);
   
-  	// faire un intermédiaire car je dois utiliser le imm_gen pour assigner id_ex_t.imm
   
+  	logic opcode_e instr_opcode;
+  	assign instr_opcode = opcode_e'(id_ex_x.instr[6:0]);
   
-  	assign opcode = opcode_e'(instr[6:0]);
-  	// juste pour l'exemple mais il faut extraire la catégorie, fait un module qui permet
-  	// de genre générer un seul ou whatever selon la catégorie d'instruction. 
-  	// un peu comme j'avais fait dans la première version du pipeline, avant celle-ci.
-  
+    logic [2:0] imm_src;
+
+    assign imm_src[2] = (instr_opcode[2] & instr_opcode[4])
+                      | (instr_opcode[3] & instr_opcode[6]);
+
+    assign imm_src[1] = instr_opcode[5] & ~instr_opcode[2] & ~instr_opcode[4];
+
+    assign imm_src[0] = instr_opcode[6]
+                      | (~instr_opcode[2] & ~instr_opcode[5])
+                      | (~instr_opcode[4] & ~instr_opcode[5]);
 
   
   	logic [XLEN-1:0] generated_imm;
@@ -2920,8 +2962,8 @@ module rvxi_pipeline #(
   	rvxi_imm_gen #(
       	.XLEN(XLEN)
     ) u_imm_gen (
-        .inst_i(id_ex_d.instr),
-        .imm_src_i(), // c'est ici le petit problème, il faut envoyer un sel permettant de choisir de quelle catégorie est notre instruction 
+        .inst_i(id_ex_x.instr),
+        .imm_src_i(imm_src),
         .imm_o(generated_imm)
     );
  
