@@ -1522,11 +1522,619 @@ module rv32i_id_stage (
 	output id_ex_t id_ex_o
 );
   
-  	assign id_ex_o.valid     = if_id_i.valid;
-  	assign id_ex_o.exception = if_id_i.exception;
+  	assign id_ex_o.valid     = if_id_i.valid; // déja présent après je penses
+  	assign id_ex_o.exception = if_id_i.exception; // same
   
-    assign id_ex_o.pc    = if_id_i.pc;
-    assign id_ex_o.instr = if_id_i.instr;
+    assign id_ex_o.pc    = if_id_i.pc; // same
+    assign id_ex_o.instr = if_id_i.instr; // same
+  
+  
+    
+  
+  
+  
+  
+
+  	opcode_e 	instr_opcode;
+    logic [2:0] instr_funct3;
+  	logic 		instr_funct7_b5;
+  
+    assign instr_opcode    = opcode_e'(if_id_i.instr[6:0]);
+    assign instr_funct3    = if_id_i.instr[14:12];
+  	assign instr_funct7_b5 = if_id_i.instr[30];
+  
+  
+    logic [3:0] decode_mux_sel;
+
+    assign decode_mux_sel[3] = instr_opcode[5];
+    assign decode_mux_sel[2] = instr_opcode[4];
+
+    assign decode_mux_sel[1] = instr_opcode[3]
+                             | (instr_opcode[6] & ~instr_opcode[2]);
+
+    assign decode_mux_sel[0] = instr_opcode[2]
+                             | (instr_opcode[6] & instr_opcode[4]);
+
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  	logic [$bits(branch_e)-1:0] branch_mux_bus [8];
+
+    assign branch_mux_bus = '{
+        BR_EQ,   // 000 - BR_EQ
+        BR_NE,   // 001 - BR_NE
+        BR_NONE, // 010 - INVALID
+        BR_NONE, // 011 - INVALID
+        BR_LT,   // 100 - BR_LT
+        BR_GE,   // 101 - BR_GE
+        BR_LTU,  // 110 - BR_LTU
+        BR_GEU   // 111 - BR_GEU
+    };
+  
+ 	branch_e branch_mux_out;
+  
+    mux_nto1 #(
+      	.NB_IN($size(branch_mux_bus)),
+      	.DATA_WIDTH($bits(branch_e))
+    ) u_ebranch_sel_mux (
+      	.sel_i(instr_funct3),
+      	.data_i(branch_mux_bus),
+      	.data_o(branch_mux_out)
+    );
+  
+  
+  
+  
+  	logic is_r_type;
+  	assign is_r_type = (instr_opcode == OP_R_TYPE) ||
+                   	   (instr_opcode == OP_R_TYPE_32);
+  
+  	logic [$bits(alu_op_e)-1:0] alu_op_mux_bus [8];
+
+    assign alu_op_mux_bus = '{
+     	(is_r_type && instr_funct7_b5) ? ALU_SUB : ALU_ADD,
+      
+      	ALU_SLL,
+      	ALU_SLT,
+      	ALU_SLTU,
+      
+     	ALU_XOR,
+      
+      	(instr_funct7_b5) ? ALU_SRA : ALU_SRL,
+      
+		ALU_OR,
+      	ALU_AND
+    };
+  
+  	alu_op_e alu_op_mux_out;
+  
+    mux_nto1 #(
+      	.NB_IN($size(alu_op_mux_bus)),
+      	.DATA_WIDTH($bits(alu_op_e))
+    ) u_ealu_sel_mux (
+      	.sel_i(instr_funct3),
+      	.data_i(alu_op_mux_bus),
+      	.data_o(alu_op_mux_out)
+    );
+  
+
+  
+  
+  
+  
+  
+  
+  
+  
+    id_ex_t decoded_load; 	   // I
+    id_ex_t decoded_misc_mem;  // I* FENCE
+    id_ex_t decoded_i_alu;	   // I
+    id_ex_t decoded_auipc;	   // U
+    id_ex_t decoded_store;	   // S
+    id_ex_t decoded_r_type;	   // R
+    id_ex_t decoded_lui;	   // U
+    id_ex_t decoded_branch;	   // B
+    id_ex_t decoded_jalr;	   // I
+    id_ex_t decoded_jal;	   // J
+    id_ex_t decoded_system;	   // I* ECALL/EBREAK
+
+    id_ex_t decoded_i_alu_32;  // I
+    id_ex_t decoded_r_type_32; // R
+
+  
+  
+  
+  
+ 
+  
+  
+  
+  	assign decoded_load = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15],
+        rs2 : const_zero,
+        rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '1,
+        uses_rs2 : '0,
+      
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : if_id_i.instr[31:20],
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : ALU_ADD,
+
+        branch : BR_NONE,
+
+        mem_op : MEM_LOAD,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '1,
+        wb_sel    : WB_MEM
+    };
+
+
+    assign decoded_misc_mem = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : const_zero,
+        rs2 : const_zero,
+        rd  : const_zero,
+
+        uses_rs1 : '0,
+        uses_rs2 : '0,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : const_zero,
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_RS2,
+        alu_op    : ALU_ADD,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE, // FENCE mais pas supporté
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '0,
+        wb_sel : WB_NONE
+    }; // *
+
+
+  	assign decoded_i_alu = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15],
+        rs2 : const_zero,
+        rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '1,
+        uses_rs2 : '0,
+      
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : if_id_i.instr[31:20],
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : alu_op_mux_out,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '1,
+        wb_sel    : WB_ALU
+    };
+
+
+  	assign decoded_auipc = '{ //
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : const_zero,
+        rs2 : const_zero,
+    	rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '0,
+        uses_rs2 : '0,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : if_id_i.instr[31:12],
+
+        alu_a_sel : ALU_A_PC,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : ALU_ADD,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE,
+ 		mem_funct3 : const_zero, // aucun
+
+        reg_write : '1,
+        wb_sel    : WB_ALU
+    };
+
+
+    assign decoded_store = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15],
+        rs2 : if_id_i.instr[24:20],
+        rd  : const_zero,
+
+        uses_rs1 : '1,
+        uses_rs2 : '1,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : {
+                    {(XLEN-12){if_id_i.instr[31]}},
+                    if_id_i.instr[31:25],
+                    if_id_i.instr[11:7]
+                   },
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : ALU_ADD,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_STORE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '0,
+        wb_sel    : WB_NONE
+    };
+
+
+    assign decoded_r_type = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15],
+        rs2 : if_id_i.instr[24:20],
+        rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '1,
+        uses_rs2 : '1,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : const_zero,
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_RS2,
+        alu_op    : alu_op_mux_out,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '1,
+        wb_sel    : WB_ALU
+    };
+
+
+  	assign decoded_lui = '{ //
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : const_zero,
+        rs2 : const_zero,
+    	rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '0,
+        uses_rs2 : '0,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+    	imm 	 : if_id_i.instr[31:12], // faut refaire tous les imm
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : ALU_PASS_B,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : const_zero, // aucun
+
+        reg_write : '1,
+        wb_sel    : WB_ALU
+    };
+
+
+    assign decoded_branch = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15]	,
+        rs2 : if_id_i.instr[24:20],
+        rd  : const_zero,
+
+        uses_rs1 : '1,
+        uses_rs2 : '1,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+      	imm 	 : {
+          			(XLEN-13){if_id_i.instr[31]}},
+      				if_id_i.instr[31],
+      				if_id_i.instr[7],
+      				if_id_i.instr[30:25],
+      				if_id_i.instr[11:8],
+      				1'b0,
+    			   },
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_RS2,
+        alu_op    : ALU_ADD,
+
+        branch : branch_mux_out,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '0,
+        wb_sel    : WB_NONE
+    };
+
+
+  	assign decoded_jalr = '{ 
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15],
+        rs2 : const_zero,
+        rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '1,
+        uses_rs2 : '0,
+      
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : if_id_i.instr[31:20],
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : ALU_ADD,
+
+        branch : BR_JALR,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '1,
+        wb_sel    : WB_PC4
+    };
+
+
+  assign decoded_jal = '{ //
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : const_zero,
+        rs2 : const_zero,
+        rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '0,
+        uses_rs2 : '0,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : const_zero,
+
+        alu_a_sel : ALU_A_PC,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : ALU_ADD,
+
+        branch : BR_JAL,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : const_zero, // aucun
+
+        reg_write : '1,
+        wb_sel    : WB_PC4
+    };
+
+
+    assign decoded_system = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : const_zero,
+        rs2 : const_zero,
+        rd  : const_zero,
+
+        uses_rs1 : '0,
+        uses_rs2 : '0,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : const_zero,
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_RS2,
+        alu_op    : ALU_ADD,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '0,
+        wb_sel    : WB_NONE
+    }; // *
+
+
+    assign decoded_i_alu_32 = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15],
+        rs2 : const_zero,
+        rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '1,
+        uses_rs2 : '0,
+      
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : if_id_i.instr[31:20],
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_IMM,
+        alu_op    : alu_op_mux_out,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '1,
+        wb_sel    : WB_ALU
+    };
+
+
+    assign decoded_r_type_32 = '{
+   		valid : if_id_i.valid,
+        exception : if_id_i.exception,
+
+        pc : if_id_i.pc,
+        instr : if_id_i.instr,
+
+        rs1 : if_id_i.instr[19:15],
+        rs2 : if_id_i.instr[24:20],
+        rd  : if_id_i.instr[11:7],
+
+        uses_rs1 : '1,
+        uses_rs2 : '1,
+
+        rs1_data : const_zero,
+        rs2_data : const_zero,
+        imm 	 : const_zero,
+
+        alu_a_sel : ALU_A_RS1,
+        alu_b_sel : ALU_B_RS2,
+        alu_op    : alu_op_mux_out,
+
+        branch : BR_NONE,
+
+        mem_op     : MEM_NONE,
+        mem_funct3 : if_id_i.instr[14:12],
+
+        reg_write : '1,
+        wb_sel    : WB_ALU
+    };
+
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    logic [$bits(id_ex_t)-1:0] decode_mux_bus [16];
+
+    assign decode_mux_bus = '{
+        '0, // 0  - OP_LOAD
+        '0, // 1  - UNUSED
+        '0, // 2  - UNUSED
+        '0, // 3  - OP_MISC_MEM
+        '0, // 4  - OP_I_ALU
+        '0, // 5  - OP_AUIPC
+        '0, // 6  - OP_I_ALU_32
+        '0, // 7  - UNUSED
+        '0, // 8  - OP_STORE
+        '0, // 9  - OP_JALR
+        '0, // 10 - OP_BRANCH
+        '0, // 11 - OP_JAL
+        '0, // 12 - OP_R_TYPE
+        '0, // 13 - OP_LUI
+        '0, // 14 - OP_R_TYPE_32
+        '0  // 15 - OP_SYSTEM
+    };
+
+
+
+
+
+
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   
   
 
@@ -1534,16 +2142,16 @@ module rv32i_id_stage (
   	assign instr_opcode = opcode_e'(if_id_i.instr[6:0]);
   
 
-  	logic [2:0] decode_mux_sel;
+  	logic [2:0] decode_mux_sel; // decode category plutot, pt changer nom
 
-    assign imm_src[2] = (instr_opcode[2] & instr_opcode[4])
-                      | (instr_opcode[3] & instr_opcode[6]);
+    assign decode_mux_sel[2] = (instr_opcode[2] & instr_opcode[4])
+                     		 | (instr_opcode[3] & instr_opcode[6]);
 
-    assign imm_src[1] = instr_opcode[5] & ~instr_opcode[2] & ~instr_opcode[4];
+    assign decode_mux_sel[1] = instr_opcode[5] & ~instr_opcode[2] & ~instr_opcode[4];
 
-    assign imm_src[0] = instr_opcode[6]
-                      | (~instr_opcode[2] & ~instr_opcode[5])
-                      | (~instr_opcode[4] & ~instr_opcode[5]);
+    assign decode_mux_sel[0] = instr_opcode[6]
+                      		 | (~instr_opcode[2] & ~instr_opcode[5])
+                     		 | (~instr_opcode[4] & ~instr_opcode[5]);
   
   
   
@@ -1555,13 +2163,110 @@ module rv32i_id_stage (
     id_ex_t j_type_instr;
   
   
+  	logic const_zero = 0;
+  
   
     assign extracted_r_type = '{
+      	valid : if_id_i.valid,
+      	exception : if_id_i.exception,
+      
+      	pc : if_id_i.pc,
+      	instr : if_id_i.instr,
+      	
     	rs1 : instr[19:15],
       	rs2 : instr[24:20],
       	rd  : instr[11:7],
+      
+      	uses_rs1 : '1,
+      	uses_rs2 : '1,
+      
+      	rs1_data : const_zero,
+      	rs2_data : const_zero,
+      	imm 	 : const_zero,
+      
+      	alu_a_sel : alu_a_sel_e::ALU_A_RS1,
+      	alu_b_sel : alu_b_sel_e::ALU_B_RS2,
+      	alu_op : ,
+      
+      	branch : ,
+      
+      	mem_op : ,
+      	mem_funct3 : instr[14:12],
+      
+      	reg_write : ,
+      	wb_sel : ,
+      
       	default : '0
     };
+  
+  
+    	// funct7 permet de diffférencier les opérations
+
+  
+  
+  
+    logic [2:0] funct3;
+  	logic funct7_b5;
+  
+    assign funct3 = if_id_i.instr[14:12];
+  	assign funct7_b5 = if_id_i.instr[30];
+  
+
+  
+
+    logic [$bits(alu_op_e)-1:0] alu_op_mux_bus [8];
+
+    assign alu_op_mux_bus = '{
+      	(funct7_b5) ? alu_op_e::ALU_SUB : alu_op_e::ALU_ADD,
+      
+      	alu_op_e::ALU_SLL,
+      	alu_op_e::ALU_SLT,
+      	alu_op_e::ALU_SLTU,
+      
+     	 alu_op_e::ALU_XOR,
+      
+      	(funct7_b5) ? alu_op_e::ALU_SRA ? alu_op_e::ALU_SRL,
+      
+		alu_op_e::ALU_OR,
+      	alu_op_e::ALU_AND
+    };
+  
+  
+  	logic [$bits(alu_op_e)-1:0] alu_op_mux_out;
+
+  
+  
+  
+  	/*
+    
+    
+    	000	ADD / SUB
+        001	SLL
+        010	SLT
+        011	SLTU
+        100	XOR
+        101	SRL / SRA
+        110	OR
+        111	AND
+    
+    
+    
+    */
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  	// le r-type est le seul avec un funct7, juste faire un mux et c'est réglé
+  
   
   	// le func7 permet de sélectionner quel alu op faire.
   
@@ -2959,7 +3664,7 @@ module rvxi_pipeline #(
   
   	logic [XLEN-1:0] generated_imm;
   
-  	rvxi_imm_gen #(
+  	rvxi_imm_gen #( // SERT PLUS A GRAND CHOSE EN RÉALITÉ
       	.XLEN(XLEN)
     ) u_imm_gen (
         .inst_i(id_ex_x.instr),
