@@ -553,6 +553,7 @@ module rvxi_register_file #(
   	parameter int unsigned XLEN
 ) (
 	input  logic clk_i,
+  	input  logic en_i,
   
   	input  logic [RVXI_REG_NUM-1:0] rst_n_i,
     input  logic [RVXI_REG_NUM-1:0] wr_en_i,
@@ -566,14 +567,14 @@ module rvxi_register_file #(
               else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
     end
     
-  	localparam logic INIT_EN_LP = '1;
+  	//localparam logic INIT_EN_LP = '1;
 
     register_file #(
           .REG_WIDTH(XLEN),
           .NUM_REGS(RVXI_REG_NUM)
     ) u_underlying_regf (
           .clk_i(clk_i),
-          .en_i(INIT_EN_LP),
+          .en_i(en_i),
           .rst_n_i(rst_n_i),
       	  .wr_en_i(wr_en_i),
           .wr_data_i(wr_data_i),
@@ -1480,6 +1481,7 @@ module rvxi_if_stage #(
   	assign if_id_o.pc = pc_if_i.pc;
   
  
+  	logic [1:0] pc_aligned_mux_sel;
   	assign pc_aligned_mux_sel = (pc_if_i.pc[1:0] == 2'b00)
                          	  || pc_if_i.exception.valid;
   
@@ -1528,6 +1530,9 @@ module rv32i_id_stage (
     assign instr_opcode    = rvxi_types_pkg::opcode_e'(if_id_i.instr[6:0]);
     assign instr_funct3    = if_id_i.instr[14:12];
   	assign instr_funct7_b5 = if_id_i.instr[30];
+  
+  	logic const_zero;
+ 	assign const_zero = 0;
   
   
   
@@ -1745,15 +1750,15 @@ module rv32i_id_stage (
 
         alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
         alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
-        alu_op    : rvxi_types_pkg::alu_op_mux_out,
+        alu_op    : alu_op_mux_out,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_ALU
+        wb_sel    : rvxi_types_pkg::WB_ALU
     };
 
 
@@ -2153,14 +2158,16 @@ module rvxi_alu #(
 );
   
 	initial begin
+      	rvxi_types_pkg::alu_op_e op;
+      
       	assert (XLEN == 32 || XLEN == 64)
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
       
-        assert(alu_op_e.num() == RVXI_ALU_OP_NUM)
-        	else $fatal(1, "Invalid number of ALU operations: got %0d, expected %0d", alu_op_e.num(), RVXI_ALU_OP_NUM);
+        assert(op.num() == RVXI_ALU_OP_NUM)
+          	else $fatal(1, "Invalid number of ALU operations: got %0d, expected %0d", op.num(), RVXI_ALU_OP_NUM);
       
-      	assert($bits(alu_op_e) == $clog2(RVXI_ALU_OP_NUM))
-          	else $fatal(1, "Invalid alu_op_e width: got %0d bits, expected %0d", $bits(alu_op_e), $clog2(RVXI_ALU_OP_NUM));
+      	assert($bits(rvxi_types_pkg::alu_op_e) == $clog2(RVXI_ALU_OP_NUM))
+          	else $fatal(1, "Invalid alu_op_e width: got %0d bits, expected %0d", $bits(rvxi_types_pkg::alu_op_e), $clog2(RVXI_ALU_OP_NUM));
     end
   
   	// logique de calcul
@@ -2299,7 +2306,7 @@ module rvxi_ex_stage #(
     mux_nto1 #(
       .NB_IN(2),
       .DATA_WIDTH(XLEN)
-    ) u_a_mux (
+    ) u_b_mux (
       .sel_i(id_ex_i.alu_b_sel),
       .data_i(b_sel_mux_bus),
       .data_o(alu_operand_b)
@@ -2590,16 +2597,16 @@ module rvxi_raw_detection_unit #(
     
   	output logic 				   rs1_raw_hazard_o,
    	output logic 				   rs2_raw_hazard_o
-)
-    initial begin
+);
+	initial begin
     	assert (XLEN == 32 || XLEN == 64)
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
     end
   
   	logic rd_nonzero_we = rd_we_i & (rd_i != 0);
   
-  	rs1_raw_hazard_o = rd_nonzero_we & (rs1_en_i & (rs1_i == rd_i);
-  	rs2_raw_hazard_o = rd_nonzero_we & (rs2_en_i & (rs2_i == rd_i);
+  	assign rs1_raw_hazard_o = rd_nonzero_we & (rs1_en_i & (rs1_i == rd_i));
+  	assign rs2_raw_hazard_o = rd_nonzero_we & (rs2_en_i & (rs2_i == rd_i));
                                         
 endmodule
   
@@ -2656,10 +2663,10 @@ module rvxi_interlock_management_unit #(
         .rs2_raw_hazard_o(id_rs2_raw)	
     );
   
-  	assign pc_if_stall = id_rs1_raw | id_rs2_raw;
-	assign if_id_stall = pc_if_stall;
+  	assign pc_if_stall_o = id_rs1_raw | id_rs2_raw;
+	assign if_id_stall_o = pc_if_stall;
   
-  	assign id_ex_flush = pc_if_stall;
+  	assign id_ex_flush_o = pc_if_stall;
     
 endmodule
                                         
@@ -2841,8 +2848,8 @@ module rvxi_branch_management_unit #(
   
   	assign blt_branch_en  = $signed(id_ex_i.rs1_data) < $signed(id_ex_i.rs2_data);
   	assign bge_branch_en  = $signed(id_ex_i.rs1_data) >= $signed(id_ex_i.rs2_data);
-    assign bltu_branch_en = id_ex_i.rs1_data < id_ex_i.rs2_data;
-    assign bgeu_branch_en = id_ex_i.rs1_data >= id_ex_i.rs2_data;
+    assign bltu_branch_en = id_ex_i.rs1_data < id_ex_i.rs2_data;
+    assign bgeu_branch_en = id_ex_i.rs1_data >= id_ex_i.rs2_data;
   
     assign jal_branch_en  = '1;
     assign jalr_branch_en = '1;
@@ -3075,7 +3082,7 @@ module rvxi_exception_resolution_unit #(
   	input  rvxi_types_pkg::pipe_stall_ctrl_t pipe_stall_ctrl_i,
 
   	output rvxi_types_pkg::pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
-  	output rvxi_types_pkg::pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
+  	output rvxi_types_pkg::pipe_stall_ctrl_t pipe_stall_ctrl_o  // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
 );
   
     initial begin
@@ -3196,7 +3203,7 @@ module rvxi_pipeline #(
   
   
   	localparam int unsigned IMEM_DATA_WIDTH = 32;
-    localparam int unsigned DMEM_DATA_WIDTH = XLEN
+    localparam int unsigned DMEM_DATA_WIDTH = XLEN;
   
   
   
@@ -3247,7 +3254,7 @@ module rvxi_pipeline #(
     rvxi_types_pkg::id_ex_t  id_ex_c0;
   	rvxi_types_pkg::id_ex_t  id_ex_c1;
   	rvxi_types_pkg::id_ex_t  id_ex_c2;
-    rvxi_types_pkg::id_ex_t  id_ex_c2;
+    rvxi_types_pkg::id_ex_t  id_ex_c3;
   
     rvxi_types_pkg::id_ex_t  id_ex_q;
   
@@ -3319,7 +3326,7 @@ module rvxi_pipeline #(
 
 	always_comb begin
         pc_if_d.curr_pc   = pc_if_q.pc;
-        pc_if_d.pc_sel    = pc_sel_e::PC_NEXT;
+        pc_if_d.pc_sel    = rvxi_types_pkg::PC_NEXT;
         pc_if_d.target_pc = rvxi_config_pkg::RESET_PC;
     end
   
@@ -3359,17 +3366,13 @@ module rvxi_pipeline #(
 	);
   
   
-  	localparam int unsigned IMEM_DEPTH = 1024;
-	localparam int unsigned IMEM_DATA_WIDTH = 32;
-  
-  
   	logic [IMEM_DATA_WIDTH-1:0] imem_instr;
 
     single_port_ram #(
       	.DATA_WIDTH(IMEM_DATA_WIDTH),
       	.DEPTH(IMEM_DEPTH)
     ) u_imem (
-        ,clk_i(clk_i),
+        .clk_i(clk_i),
 
         .rst_n_i(rst_n_i),
       	.en_i('1),
@@ -3405,12 +3408,12 @@ module rvxi_pipeline #(
   
   
   	rv32i_id_stage u_id_stage (
-      	.if_id_i  (if_id_q),
-      	.id_ex_o  (id_ex_x)
+      	.if_id_i (if_id_q),
+      	.id_ex_o (id_ex_x)
 	);
   
   
-  	logic rvxi_types_pkg::opcode_e instr_opcode;
+  	rvxi_types_pkg::opcode_e instr_opcode;
   	assign instr_opcode = rvxi_types_pkg::opcode_e'(id_ex_x.instr[6:0]);
   
     logic [2:0] imm_src;
@@ -3520,7 +3523,7 @@ module rvxi_pipeline #(
 
         if (br_taken) begin
             if (br_misaligned) begin
-              	if (packet.valid && !packet.exception.valid) begin
+              	if (id_ex_q.valid && !id_ex_q.exception.valid) begin
                   	id_ex_q.exception.valid = '1;
                   	id_ex_q.exception.cause = rvxi_types_pkg::EXC_INSTR_ADDR_MISALIGNED;
               		id_ex_q.exception.tval  = br_target;
@@ -3535,7 +3538,7 @@ module rvxi_pipeline #(
   
   
     rvxi_ex_stage #(
-      	;XLEN(XLEN)
+      	.XLEN(XLEN)
     ) u_ex_stage (
       	.id_ex_i  (id_ex_q),
       	.ex_mem_o (ex_mem_d)
