@@ -524,8 +524,8 @@ module register_file #(
 );
     
   	for (genvar i = 0; i < NUM_REGS; i++) begin : gen_regs
-      	registry #(
-          	.REG_WIDTH(REG_WIDTH)
+      	register #(
+          	.WIDTH(REG_WIDTH)
         ) u_reg (
           	.clk_i(clk_i),
           	.rst_n_i(rst_n_i[i]),
@@ -2038,7 +2038,7 @@ module rv32i_id_stage (
 
         alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
         alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
-        alu_op    : rvxi_types_pkg::alu_op_mux_out,
+        alu_op    : alu_op_mux_out,
 
         branch : rvxi_types_pkg::BR_NONE,
 
@@ -2631,8 +2631,8 @@ endmodule
 module rvxi_interlock_management_unit #(
 	parameter int unsigned XLEN
 ) ( 
-    input rvxi_types_pkg::if_id_t if_id_i,
-    input rvxi_types_pkg::id_ex_t id_ex_i,
+    input rvxi_types_pkg::id_ex_t id_instr_i,
+    input rvxi_types_pkg::id_ex_t ex_instr_i,
   
   	output pc_if_stall_o,
   	output if_id_stall_o,
@@ -2650,23 +2650,23 @@ module rvxi_interlock_management_unit #(
   	rvxi_raw_detection_unit #(
     	.XLEN(XLEN)
     ) u_luh_detection_unit (
-        .rs1_i(if_id_i.rs1),
-        .rs2_i(if_id_i.rs2),
+      	.rs1_i(id_instr_i.rs1),
+      	.rs2_i(id_instr_i.rs2),
 
-      	.rs1_en_i(if_id_i.uses_rs1 & if_id_i.valid),
-        .rs2_en_i(if_id_i.uses_rs2 & if_id_i.valid),
+      	.rs1_en_i(id_instr_i.uses_rs1 & id_instr_i.valid),
+      	.rs2_en_i(id_instr_i.uses_rs2 & id_instr_i.valid),
 
-      	.rd_i(id_ex_i.rd),
-        .rd_we_i(id_ex_i.reg_write & id_ex_i.valid & (id_ex_i.mem_op == rvxi_types_pkg::MEM_LOAD)),
+      	.rd_i(ex_instr_i.rd),
+        .rd_we_i(ex_instr_i.reg_write & ex_instr_i.valid & (ex_instr_i.mem_op == rvxi_types_pkg::MEM_LOAD)),
 
         .rs1_raw_hazard_o(id_rs1_raw),
         .rs2_raw_hazard_o(id_rs2_raw)	
     );
   
   	assign pc_if_stall_o = id_rs1_raw | id_rs2_raw;
-	assign if_id_stall_o = pc_if_stall;
+	assign if_id_stall_o = pc_if_stall_o;
   
-  	assign id_ex_flush_o = pc_if_stall;
+  	assign id_ex_flush_o = pc_if_stall_o;
     
 endmodule
                                         
@@ -2941,8 +2941,8 @@ module rvxi_pipeline_stall_unit (
     output logic mem_wb_en_o
 );
 
-    assign pc_if_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.stall_frontend | pipe_stall_ctrl_i.pc_if_stall);
-    assign if_id_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.stall_frontend | pipe_stall_ctrl_i.if_id_stall);
+    assign pc_if_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.pc_if_stall);
+    assign if_id_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.if_id_stall);
     assign id_ex_en_o  = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.id_ex_stall);
     assign ex_mem_en_o = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.ex_mem_stall);
     assign mem_wb_en_o = !(pipe_stall_ctrl_i.stall_all | pipe_stall_ctrl_i.mem_wb_stall);
@@ -3009,7 +3009,7 @@ module rvxi_exception_dispatch_unit #(
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
    	end
   
- 	assign exception_directive_o.valid = dispatch_en_i;
+ 	assign exception_directive_o.source_valid = dispatch_en_i;
 
     
   	localparam int unsigned NB_IN 	  = 2 ** $bits(rvxi_types_pkg::exception_code_e);
@@ -3231,6 +3231,7 @@ module rvxi_pipeline #(
   /********************************************/
  
   	rvxi_types_pkg::pc_in_t  pc_in_d;
+    // rvxi_types_pkg::pc_in_t  pc_in_c0;
   	rvxi_types_pkg::pc_in_t  pc_in_q;
   
   /********************************************/
@@ -3255,6 +3256,7 @@ module rvxi_pipeline #(
   	rvxi_types_pkg::id_ex_t  id_ex_c1;
   	rvxi_types_pkg::id_ex_t  id_ex_c2;
     rvxi_types_pkg::id_ex_t  id_ex_c3;
+    rvxi_types_pkg::id_ex_t  id_ex_c4;
   
     rvxi_types_pkg::id_ex_t  id_ex_q;
   
@@ -3325,9 +3327,9 @@ module rvxi_pipeline #(
 
 
 	always_comb begin
-        pc_if_d.curr_pc   = pc_if_q.pc;
-        pc_if_d.pc_sel    = rvxi_types_pkg::PC_NEXT;
-        pc_if_d.target_pc = rvxi_config_pkg::RESET_PC;
+        pc_in_d.curr_pc   = pc_if_q.pc;
+        pc_in_d.pc_sel    = rvxi_types_pkg::PC_NEXT;
+        pc_in_d.target_pc = rvxi_config_pkg::RESET_PC;
     end
   
   
@@ -3461,8 +3463,8 @@ module rvxi_pipeline #(
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
       	.en_i	 (pipe_reg_en.id_ex_en),
-      	.data_i  (id_ex_c1),
-      	.data_o  (id_ex_c2)
+      	.data_i  (id_ex_c2),
+      	.data_o  (id_ex_c3)
     );
   
 
@@ -3471,8 +3473,8 @@ module rvxi_pipeline #(
     rvxi_interlock_management_unit #(
       	.XLEN(XLEN)
     ) u_interlock_mu (
-        .if_id_i(if_id_q),
-      	.id_ex_i(id_ex_c2),
+      	.id_instr_i(id_ex_c0), // à voir, pas 100% certain
+      	.ex_instr_i(id_ex_c3),
       	.pc_if_stall_o(pipe_stall_ctrl_c0.pc_if_stall),
       	.if_id_stall_o(pipe_stall_ctrl_c0.if_id_stall),
       	.id_ex_flush_o(pipe_flush_ctrl_c0.id_ex_flush)
@@ -3487,7 +3489,7 @@ module rvxi_pipeline #(
     rvxi_bypass_management_unit #(
       	.XLEN(XLEN)
     ) u_bypass_mu (
-      	.id_ex_i(id_ex_c2),
+      	.id_ex_i(id_ex_c3),
      	.ex_mem_i(ex_mem_q),
       	.mem_wb_i(mem_wb_q),
         .fwd_rs1_data_o(rs1_fwd),
@@ -3496,10 +3498,10 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-    	id_ex_c3 = id_ex_c2;
+    	id_ex_c4 = id_ex_c3;
 
-        id_ex_c3.rs1_data = rs1_fwd;
-        id_ex_c3.rs2_data = rs2_fwd;
+        id_ex_c4.rs1_data = rs1_fwd;
+        id_ex_c4.rs2_data = rs2_fwd;
  	end
   
   
@@ -3510,7 +3512,7 @@ module rvxi_pipeline #(
     rvxi_branch_management_unit #(
       	.XLEN(XLEN)
     ) u_branch_mu (
-      	.id_ex_i(id_ex_c3),
+      	.id_ex_i(id_ex_c4),
         .taken_o(br_taken),
         .misaligned_o(br_misaligned),
         .target_o(br_target)
@@ -3518,7 +3520,7 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-      	id_ex_q = id_ex_c3;
+      	id_ex_q = id_ex_c4;
         pc_in_q = pc_in_d;
 
         if (br_taken) begin
@@ -3734,13 +3736,13 @@ module rvxi_pipeline #(
   
 
     always_comb begin
-        id_ex_c1 = id_ex_c0;
+        id_ex_c2 = id_ex_c1;
 
-        id_ex_c1.rs1_data = id_ex_c1.uses_rs1
-            ? regf_rd_data[id_ex_c1.rs1] : '0;
+        id_ex_c2.rs1_data = id_ex_c2.uses_rs1
+      					  ? regf_rd_data[id_ex_c2.rs1] : '0;
 
-        id_ex_c1.rs2_data = id_ex_c1.uses_rs2
-            ? regf_rd_data[id_ex_c1.rs2] : '0;
+        id_ex_c2.rs2_data = id_ex_c2.uses_rs2
+      					  ? regf_rd_data[id_ex_c2.rs2] : '0;
     end
   
 
