@@ -97,7 +97,7 @@ endmodule
 
 
 
-
+/*
 module mux_2to1 (
 	input  logic d0_i,
   	input  logic d1_i,
@@ -112,7 +112,7 @@ module mux_2to1 (
   
   
 endmodule
-      
+ */
       
 // donc imagine on recoit 8 entrées dans le mux 8:1, l'algorithme structurel est le suivant:
       
@@ -746,8 +746,7 @@ typedef struct packed { // ajouter le pc potentiellement
     
      
   
-   /*
-   rs1_data	Premier opérande pour les calculs et comparaisons
+  rs1_data	Premier opérande pour les calculs et comparaisons
   rs2_data	Deuxième opérande, comparaison ou donnée à stocker
   imm	Valeur immédiate reconstruite par ID
   ALUSrc	Sélectionne rs2_data ou imm pour l'entrée B de l'ALU
@@ -889,7 +888,7 @@ module nom_pour_le_decoder (
 
   
   
-   /*
+
    rs1_data	Premier opérande pour les calculs et comparaisons
   rs2_data	Deuxième opérande, comparaison ou donnée à stocker
   imm	Valeur immédiate reconstruite par ID
@@ -1095,7 +1094,7 @@ endmodule
     
     
     
-package rvxi_pipeline_pkg;
+package rvxi_types_pkg;
 
     // CONTROL TYPES
     
@@ -1132,11 +1131,11 @@ package rvxi_pipeline_pkg;
     typedef enum logic {
       	CPU_RUNNING = 1'b0,
         CPU_HALTED  = 1'b1
-   } cpu_state_e;
+    } cpu_state_e;
     
     typedef enum logic [1:0] {
         PC_NEXT   = 2'd0, // PC + 4
-        PC_TARGET = 2'd1, // choisir le target_pc
+        PC_TARGET = 2'd1 // choisir le target_pc
     } pc_sel_e;
 
     
@@ -1425,8 +1424,8 @@ endpackage
 module rvxi_pc_stage #(
    	parameter int unsigned XLEN 
 ) (
-  	input  pc_in_t pc_in_i,
-    output pc_if_t pc_if_o
+  	input  rvxi_types_pkg::pc_in_t pc_in_i,
+    output rvxi_types_pkg::pc_if_t pc_if_o
 );
   
     initial begin
@@ -1468,8 +1467,8 @@ endmodule
 module rvxi_if_stage #(
    	parameter int unsigned XLEN 
 ) (
-  	input  pc_if_t pc_if_i,
-  	output if_id_t if_id_o
+  	input  rvxi_types_pkg::pc_if_t pc_if_i,
+  	output rvxi_types_pkg::if_id_t if_id_o
 );
   
     initial begin
@@ -1485,16 +1484,16 @@ module rvxi_if_stage #(
                          	  || pc_if_i.exception.valid;
   
   
-  	exception_info_t misaligned_pc_exc;
+  	rvxi_types_pkg::exception_info_t misaligned_pc_exc;
   	
   	assign misaligned_pc_exc = '{
         valid : '1,
-        cause : exception_code_e::EXC_INSTR_ADDR_MISALIGNED,
+        cause : rvxi_types_pkg::EXC_INSTR_ADDR_MISALIGNED,
       	tval  : pc_if_i.pc
     };
   
   
-  	logic [$bits(exception_info_t)-1:0] pc_exc_mux_bus [2];
+  	logic [$bits(rvxi_types_pkg::exception_info_t)-1:0] pc_exc_mux_bus [2];
 
     assign pc_exc_mux_bus = '{
         misaligned_pc_exc,
@@ -1503,7 +1502,7 @@ module rvxi_if_stage #(
 
   	mux_nto1 #(
       	.NB_IN($size(pc_exc_mux_bus)),
-      	.DATA_WIDTH($bits(exception_info_t))
+      	.DATA_WIDTH($bits(rvxi_types_pkg::exception_info_t))
     ) u_pc_target_mux (
       	.sel_i(pc_aligned_mux_sel),
       	.data_i(pc_exc_mux_bus),
@@ -1518,15 +1517,15 @@ endmodule
     
  
 module rv32i_id_stage (
-    input  if_id_t if_id_i,
-	output id_ex_t id_ex_o
+    input  rvxi_types_pkg::if_id_t if_id_i,
+	output rvxi_types_pkg::id_ex_t id_ex_o
 );
 
-  	opcode_e 	instr_opcode;
-    logic [2:0] instr_funct3;
-  	logic 		instr_funct7_b5;
+  	rvxi_types_pkg::opcode_e instr_opcode;
+  	logic [2:0] 			 instr_funct3;
+  	logic 					 instr_funct7_b5;
   
-    assign instr_opcode    = opcode_e'(if_id_i.instr[6:0]);
+    assign instr_opcode    = rvxi_types_pkg::opcode_e'(if_id_i.instr[6:0]);
     assign instr_funct3    = if_id_i.instr[14:12];
   	assign instr_funct7_b5 = if_id_i.instr[30];
   
@@ -1536,11 +1535,11 @@ module rv32i_id_stage (
   	localparam logic [31:0] ECALL_ENCODING  = 32'h00000073;
 	localparam logic [31:0] EBREAK_ENCODING = 32'h00100073;
   
-  	localparam exception_code_e DEFAULT_EXC_ECALL_CODE = EXC_ECALL_M_MODE; // m-mode by default
+  	localparam rvxi_types_pkg::exception_code_e DEFAULT_EXC_ECALL_CODE = rvxi_types_pkg::EXC_ECALL_M_MODE; // m-mode by default
   
   
-  	exception_info_t opsys_ecall_exc;
-  	exception_info_t opsys_ebreak_exc; 
+  	rvxi_types_pkg::exception_info_t opsys_ecall_exc;
+  	rvxi_types_pkg::exception_info_t opsys_ebreak_exc; 
   
     assign opsys_ecall_exc = '{
       	valid : (if_id_i.valid && !if_id_i.exception.valid),
@@ -1550,7 +1549,7 @@ module rv32i_id_stage (
   
     assign opsys_ebreak_exc = '{
 		valid : (if_id_i.valid && !if_id_i.exception.valid),
-      	cause : EXC_BREAKPOINT,
+      	cause : rvxi_types_pkg::EXC_BREAKPOINT,
       	tval  : '0
     };
   
@@ -1563,7 +1562,7 @@ module rv32i_id_stage (
     };
   
   
-  	logic [$bits(exception_info_t)-1:0] opsys_exc_mux_bus [3];
+  	logic [$bits(rvxi_types_pkg::exception_info_t)-1:0] opsys_exc_mux_bus [3];
 
     assign opsys_exc_mux_bus = '{
       	if_id_i.exception,
@@ -1572,11 +1571,11 @@ module rv32i_id_stage (
     };
   
   
-  	exception_info_t sys_exc_mux_out;
+  	rvxi_types_pkg::exception_info_t sys_exc_mux_out;
   
     mux_nto1 #(
       	.NB_IN($size(opsys_exc_mux_bus)),
-      	.DATA_WIDTH($bits(exception_info_t))
+      	.DATA_WIDTH($bits(rvxi_types_pkg::exception_info_t))
     ) u_opsys_exc_mux (
       	.sel_i(opsys_exc_mux_sel & {$bits(opsys_exc_mux_sel){~if_id_i.exception.valid}}),
       	.data_i(opsys_exc_mux_bus),
@@ -1586,24 +1585,24 @@ module rv32i_id_stage (
   
   
  
-  	logic [$bits(branch_e)-1:0] branch_mux_bus [8];
+  	logic [$bits(rvxi_types_pkg::branch_e)-1:0] branch_mux_bus [8];
 
     assign branch_mux_bus = '{
-        BR_EQ,   // 000 - BR_EQ
-        BR_NE,   // 001 - BR_NE
-        BR_NONE, // 010 - INVALID
-        BR_NONE, // 011 - INVALID
-        BR_LT,   // 100 - BR_LT
-        BR_GE,   // 101 - BR_GE
-        BR_LTU,  // 110 - BR_LTU
-        BR_GEU   // 111 - BR_GEU
+        rvxi_types_pkg::BR_EQ,   // 000 - BR_EQ
+        rvxi_types_pkg::BR_NE,   // 001 - BR_NE
+        rvxi_types_pkg::BR_NONE, // 010 - INVALID
+        rvxi_types_pkg::BR_NONE, // 011 - INVALID
+        rvxi_types_pkg::BR_LT,   // 100 - BR_LT
+        rvxi_types_pkg::BR_GE,   // 101 - BR_GE
+        rvxi_types_pkg::BR_LTU,  // 110 - BR_LTU
+        rvxi_types_pkg::BR_GEU   // 111 - BR_GEU
     };
   
- 	branch_e branch_mux_out;
+ 	rvxi_types_pkg::branch_e branch_mux_out;
   
     mux_nto1 #(
       	.NB_IN($size(branch_mux_bus)),
-      	.DATA_WIDTH($bits(branch_e))
+      	.DATA_WIDTH($bits(rvxi_types_pkg::branch_e))
     ) u_ebranch_sel_mux (
       	.sel_i(instr_funct3),
       	.data_i(branch_mux_bus),
@@ -1614,27 +1613,27 @@ module rv32i_id_stage (
   
   
   	logic is_r_type;
-  	assign is_r_type = (instr_opcode == OP_R_TYPE) ||
-                   	   (instr_opcode == OP_R_TYPE_32);
+  	assign is_r_type = (instr_opcode == rvxi_types_pkg::OP_R_TYPE) ||
+                   	   (instr_opcode == rvxi_types_pkg::OP_R_TYPE_32);
   
-  	logic [$bits(alu_op_e)-1:0] alu_op_mux_bus [8];
+  	logic [$bits(rvxi_types_pkg::alu_op_e)-1:0] alu_op_mux_bus [8];
 
     assign alu_op_mux_bus = '{
-     	(is_r_type && instr_funct7_b5) ? ALU_SUB : ALU_ADD,
-      	ALU_SLL,
-      	ALU_SLT,
-      	ALU_SLTU,
-     	ALU_XOR,
-      	(instr_funct7_b5) ? ALU_SRA : ALU_SRL,
-		ALU_OR,
-      	ALU_AND
+     	(is_r_type && instr_funct7_b5) ? rvxi_types_pkg::ALU_SUB : rvxi_types_pkg::ALU_ADD,
+      	rvxi_types_pkg::ALU_SLL,
+      	rvxi_types_pkg::ALU_SLT,
+      	rvxi_types_pkg::ALU_SLTU,
+     	rvxi_types_pkg::ALU_XOR,
+      	(instr_funct7_b5) ? rvxi_types_pkg::ALU_SRA : rvxi_types_pkg::ALU_SRL,
+		rvxi_types_pkg::ALU_OR,
+      	rvxi_types_pkg::ALU_AND
     };
   
-  	alu_op_e alu_op_mux_out;
+  	rvxi_types_pkg::alu_op_e alu_op_mux_out;
   
     mux_nto1 #(
       	.NB_IN($size(alu_op_mux_bus)),
-      	.DATA_WIDTH($bits(alu_op_e))
+      	.DATA_WIDTH($bits(rvxi_types_pkg::alu_op_e))
     ) u_ealu_sel_mux (
       	.sel_i(instr_funct3),
       	.data_i(alu_op_mux_bus),
@@ -1644,29 +1643,29 @@ module rv32i_id_stage (
 
   
 
-    id_ex_t decoded_load; 	   // I
-    id_ex_t decoded_misc_mem;  // I* FENCE
-    id_ex_t decoded_i_alu;	   // I
-    id_ex_t decoded_auipc;	   // U
-    id_ex_t decoded_store;	   // S
-    id_ex_t decoded_r_type;	   // R
-    id_ex_t decoded_lui;	   // U
-    id_ex_t decoded_branch;	   // B
-    id_ex_t decoded_jalr;	   // I
-    id_ex_t decoded_jal;	   // J
-    id_ex_t decoded_system;	   // I* ECALL/EBREAK
+    rvxi_types_pkg::id_ex_t decoded_load; 	   // I
+    rvxi_types_pkg::id_ex_t decoded_misc_mem;  // I* FENCE
+    rvxi_types_pkg::id_ex_t decoded_i_alu;	   // I
+    rvxi_types_pkg::id_ex_t decoded_auipc;	   // U
+    rvxi_types_pkg::id_ex_t decoded_store;	   // S
+    rvxi_types_pkg::id_ex_t decoded_r_type;	   // R
+    rvxi_types_pkg::id_ex_t decoded_lui;	   // U
+    rvxi_types_pkg::id_ex_t decoded_branch;	   // B
+    rvxi_types_pkg::id_ex_t decoded_jalr;	   // I
+    rvxi_types_pkg::id_ex_t decoded_jal;	   // J
+    rvxi_types_pkg::id_ex_t decoded_system;	   // I* ECALL/EBREAK
 
-    id_ex_t decoded_i_alu_32;  // I
-    id_ex_t decoded_r_type_32; // R
+    rvxi_types_pkg::id_ex_t decoded_i_alu_32;  // I
+    rvxi_types_pkg::id_ex_t decoded_r_type_32; // R
 
 
   
   
   	assign decoded_load = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15],
@@ -1680,25 +1679,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op : MEM_LOAD,
+        mem_op : rvxi_types_pkg::MEM_LOAD,
         mem_funct3 : if_id_i.instr[14:12],
 
         reg_write : '1,
-        wb_sel    : WB_MEM
+        wb_sel    : rvxi_types_pkg::WB_MEM
     };
 
 
     assign decoded_misc_mem = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : const_zero,
@@ -1712,25 +1711,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_RS2,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_RS2,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '0,
-        wb_sel : WB_NONE
+        wb_sel : rvxi_types_pkg::WB_NONE
     };
 
   
   	assign decoded_i_alu = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15],
@@ -1744,9 +1743,9 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : alu_op_mux_out,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::alu_op_mux_out,
 
         branch : BR_NONE,
 
@@ -1759,10 +1758,10 @@ module rv32i_id_stage (
 
 
   	assign decoded_auipc = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : const_zero,
@@ -1776,25 +1775,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_PC,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_PC,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
  		mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_ALU
+        wb_sel    : rvxi_types_pkg::WB_ALU
     };
 
 
     assign decoded_store = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15],
@@ -1808,25 +1807,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_STORE,
+        mem_op     : rvxi_types_pkg::MEM_STORE,
         mem_funct3 : if_id_i.instr[14:12],
 
         reg_write : '0,
-        wb_sel    : WB_NONE
+        wb_sel    : rvxi_types_pkg::WB_NONE
     };
 
 
     assign decoded_r_type = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15],
@@ -1840,25 +1839,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_RS2,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_RS2,
         alu_op    : alu_op_mux_out,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_ALU
+        wb_sel    : rvxi_types_pkg::WB_ALU
     };
 
 
   	assign decoded_lui = '{
-   		valid : if_id_i.valid,
+   		valid	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : const_zero,
@@ -1872,25 +1871,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
     	imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : ALU_PASS_B,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::ALU_PASS_B,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_ALU
+        wb_sel    : rvxi_types_pkg::WB_ALU
     };
 
 
     assign decoded_branch = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15]	,
@@ -1904,25 +1903,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
       	imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_RS2,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_RS2,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
         branch : branch_mux_out,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '0,
-        wb_sel    : WB_NONE
+        wb_sel    : rvxi_types_pkg::WB_NONE
     };
 
 
   	assign decoded_jalr = '{ 
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15],
@@ -1936,25 +1935,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
-        branch : BR_JALR,
+        branch : rvxi_types_pkg::BR_JALR,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_PC4
+        wb_sel    : rvxi_types_pkg::WB_PC4
     };
 
 
   	assign decoded_jal = '{ 
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : const_zero,
@@ -1968,25 +1967,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_PC,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_PC,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
-        branch : BR_JAL,
+        branch : rvxi_types_pkg::BR_JAL,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_PC4
+        wb_sel    : rvxi_types_pkg::WB_PC4
     };
 
   
     assign decoded_system = '{
-        valid : if_id_i.valid,
+        valid 	  : if_id_i.valid,
         exception : sys_exc_mux_out,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : const_zero,
@@ -2000,25 +1999,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm      : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_RS2,
-        alu_op    : ALU_ADD,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_RS2,
+        alu_op    : rvxi_types_pkg::ALU_ADD,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '0,
-        wb_sel    : WB_NONE
+        wb_sel    : rvxi_types_pkg::WB_NONE
     };
 
 
     assign decoded_i_alu_32 = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15],
@@ -2032,25 +2031,25 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_IMM,
-        alu_op    : alu_op_mux_out,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
+        alu_op    : rvxi_types_pkg::alu_op_mux_out,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_ALU
+        wb_sel    : rvxi_types_pkg::WB_ALU
     };
 
 
     assign decoded_r_type_32 = '{
-   		valid : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
-        pc : if_id_i.pc,
+        pc 	  : if_id_i.pc,
         instr : if_id_i.instr,
 
         rs1 : if_id_i.instr[19:15],
@@ -2064,23 +2063,23 @@ module rv32i_id_stage (
         rs2_data : const_zero,
         imm 	 : const_zero,
 
-        alu_a_sel : ALU_A_RS1,
-        alu_b_sel : ALU_B_RS2,
+        alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
+        alu_b_sel : rvxi_types_pkg::ALU_B_RS2,
         alu_op    : alu_op_mux_out,
 
-        branch : BR_NONE,
+        branch : rvxi_types_pkg::BR_NONE,
 
-        mem_op     : MEM_NONE,
+        mem_op     : rvxi_types_pkg::MEM_NONE,
         mem_funct3 : const_zero,
 
         reg_write : '1,
-        wb_sel    : WB_ALU
+        wb_sel    : rvxi_types_pkg::WB_ALU
     };
 
   
   
 
-   	logic [$bits(id_ex_t)-1:0] decode_mux_bus [16];
+   	logic [$bits(rvxi_types_pkg::id_ex_t)-1:0] decode_mux_bus [16];
 
     assign decode_mux_bus = '{
         decoded_load,       // 0  - OP_LOAD 
@@ -2116,7 +2115,7 @@ module rv32i_id_stage (
   
     mux_nto1 #(
       	.NB_IN($size(decode_mux_bus)),
-      	.DATA_WIDTH($bits(id_ex_t))
+      	.DATA_WIDTH($bits(rvxi_types_pkg::id_ex_t))
     ) u_decode_sel_mux (
       	.sel_i(decode_mux_sel),
       	.data_i(decode_mux_bus),
@@ -2145,7 +2144,7 @@ localparam int unsigned RVXI_ALU_OP_NUM = 11;
 module rvxi_alu #( 
   	parameter int unsigned XLEN
 ) (
-  	input  alu_op_e op_i,
+  	input  rvxi_types_pkg::alu_op_e op_i,
 
   	input  logic [XLEN-1:0] operand_a_i,
   	input  logic [XLEN-1:0] operand_b_i,
@@ -2233,8 +2232,8 @@ endmodule
 module rvxi_ex_stage #(
 	parameter int unsigned XLEN 
 ) (
-    input  id_ex_t id_ex_i,
-	output ex_mem_t ex_mem_o
+    input  rvxi_types_pkg::id_ex_t id_ex_i,
+	output rvxi_types_pkg::ex_mem_t ex_mem_o
 );
   
     initial begin
@@ -2253,11 +2252,10 @@ module rvxi_ex_stage #(
   	assign ex_mem_o.rd 	      = id_ex_i.rd;
   
   
-
     rvxi_alu #(
       .XLEN(XLEN) // le mettre configurable
     ) u_pc_plus4_alu (
-      .op_i(alu_op_e::ALU_ADD),
+      .op_i(rvxi_types_pkg::ALU_ADD),
       .operand_a_i(id_ex_i.pc),
       .operand_b_i(4),
       .result_o(ex_mem_o.pc_plus4)
@@ -2360,9 +2358,9 @@ endmodule
 module rvxi_mem_stage #(
 	parameter int unsigned XLEN  
 ) (
-    input  ex_mem_t    ex_mem_i,
-  	output dmem_ctrl_t dmem_ctrl_o,
-  	output mem_wb_t    mem_wb_o
+    input  rvxi_types_pkg::ex_mem_t    ex_mem_i,
+  	output rvxi_types_pkg::dmem_ctrl_t dmem_ctrl_o,
+  	output rvxi_types_pkg::mem_wb_t    mem_wb_o
 );
   
     initial begin
@@ -2438,23 +2436,23 @@ module rvxi_mem_stage #(
 
   
   
-  	exception_info_t st_addr_misalign_exc; 
-  	exception_info_t ld_addr_misalign_exc;
+  	rvxi_types_pkg::exception_info_t st_addr_misalign_exc; 
+  	rvxi_types_pkg::exception_info_t ld_addr_misalign_exc;
   
   	assign st_addr_misalign_exc = '{
         valid : '1,
-        cause : exception_code_e::EXC_STORE_ADDR_MISALIGNED,
+        cause : rvxi_types_pkg::EXC_STORE_ADDR_MISALIGNED,
       	tval  : ex_mem_i.alu_result
     };
   
     assign ld_addr_misalign_exc = '{
         valid : '1,
-        cause : exception_code_e::EXC_LOAD_ADDR_MISALIGNED,
+        cause : rvxi_types_pkg::EXC_LOAD_ADDR_MISALIGNED,
       	tval  : ex_mem_i.alu_result
     };
   
   	
-  	logic [$bits(exception_info_t)-1:0] addr_align_exc_mux_bus [3];
+  	logic [$bits(rvxi_types_pkg::exception_info_t)-1:0] addr_align_exc_mux_bus [3];
   
     assign addr_align_exc_mux_bus = '{
         ex_mem_i.exception,   // NONE
@@ -2465,12 +2463,12 @@ module rvxi_mem_stage #(
   
   	logic [$bits(ex_mem_i.mem_op)-1:0] align_exc_mux_sel;
   	assign align_exc_mux_sel = ex_mem_i.mem_op
-    					     & {$bits(mem_op_e){~addr_aligned}}
-   						     & {$bits(mem_op_e){~ex_mem_i.exception.valid}};
+    					     & {$bits(rvxi_types_pkg::mem_op_e){~addr_aligned}}
+   						     & {$bits(rvxi_types_pkg::mem_op_e){~ex_mem_i.exception.valid}};
   
     mux_nto1 #(
       	.NB_IN($size(addr_align_exc_mux_bus)),
-      	.DATA_WIDTH($bits(exception_info_t))
+      	.DATA_WIDTH($bits(rvxi_types_pkg::exception_info_t))
     ) u_addr_align_exc_mux (
         .sel_i(align_exc_mux_sel),
         .data_i(addr_align_exc_mux_bus),
@@ -2552,8 +2550,8 @@ endmodule
 module rvxi_wb_stage #(
 	parameter int unsigned XLEN
 ) (
-  	input  mem_wb_t mem_wb_i,
-  	output wb_out_t wb_out_o
+  	input  rvxi_types_pkg::mem_wb_t mem_wb_i,
+  	output rvxi_types_pkg::wb_out_t wb_out_o
 );
   
     initial begin
@@ -2626,8 +2624,8 @@ endmodule
 module rvxi_interlock_management_unit #(
 	parameter int unsigned XLEN
 ) ( 
-    input if_id_t if_id_i,
-    input id_ex_t id_ex_i,
+    input rvxi_types_pkg::if_id_t if_id_i,
+    input rvxi_types_pkg::id_ex_t id_ex_i,
   
   	output pc_if_stall_o,
   	output if_id_stall_o,
@@ -2652,7 +2650,7 @@ module rvxi_interlock_management_unit #(
         .rs2_en_i(if_id_i.uses_rs2 & if_id_i.valid),
 
       	.rd_i(id_ex_i.rd),
-        .rd_we_i(id_ex_i.reg_write & id_ex_i.valid & (id_ex_i.mem_op == mem_op_e::MEM_LOAD)),
+        .rd_we_i(id_ex_i.reg_write & id_ex_i.valid & (id_ex_i.mem_op == rvxi_types_pkg::MEM_LOAD)),
 
         .rs1_raw_hazard_o(id_rs1_raw),
         .rs2_raw_hazard_o(id_rs2_raw)	
@@ -2683,9 +2681,9 @@ endmodule
 module rvxi_bypass_management_unit #( // forwarding
 	parameter int unsigned XLEN
 ) ( 
-  	input id_ex_t  id_ex_i,
-	input ex_mem_t ex_mem_i,
-  	input mem_wb_t mem_wb_i,
+  	input rvxi_types_pkg::id_ex_t  id_ex_i,
+	input rvxi_types_pkg::ex_mem_t ex_mem_i,
+  	input rvxi_types_pkg::mem_wb_t mem_wb_i,
   
   	output logic [XLEN-1:0] fwd_rs1_data_o,
   	output logic [XLEN-1:0] fwd_rs2_data_o
@@ -2744,8 +2742,8 @@ module rvxi_bypass_management_unit #( // forwarding
       
       	if (ex_mem_rs1_raw) begin 
         	unique case (ex_mem_i.wb_sel)
-          		WB_PC4:  fwd_rs1_data_o = ex_mem_i.pc_plus4;
-          		default: fwd_rs1_data_o = ex_mem_i.alu_result;
+          		rvxi_types_pkg::WB_PC4: fwd_rs1_data_o = ex_mem_i.pc_plus4;
+          		default: 				fwd_rs1_data_o = ex_mem_i.alu_result;
       		endcase
         end
     end
@@ -2758,8 +2756,8 @@ module rvxi_bypass_management_unit #( // forwarding
    
       	if (ex_mem_rs2_raw) begin 
         	unique case (ex_mem_i.wb_sel)
-            	WB_PC4:  fwd_rs2_data_o = ex_mem_i.pc_plus4;
-                default: fwd_rs2_data_o = ex_mem_i.alu_result;
+            	rvxi_types_pkg::WB_PC4: fwd_rs2_data_o = ex_mem_i.pc_plus4;
+                default: 				fwd_rs2_data_o = ex_mem_i.alu_result;
         	endcase
         end
     end
@@ -2807,7 +2805,7 @@ module rvxi_branch_management_unit #(
 	parameter int unsigned XLEN
 ) ( 
     
-  	input id_ex_t id_ex_i,
+  	input rvxi_types_pkg::id_ex_t id_ex_i,
   
     output logic taken_o,
     output logic misaligned_o,
@@ -2894,7 +2892,7 @@ module rvxi_branch_management_unit #(
     };
   
     logic branch_target_sel;
-  	assign branch_target_sel = id_ex_i.branch == branch_e::BR_JALR;
+  	assign branch_target_sel = id_ex_i.branch == rvxi_types_pkg::BR_JALR;
   
  
   	mux_nto1 #(
@@ -2927,7 +2925,7 @@ endmodule
                                  
                                         
 module rvxi_pipeline_stall_unit (
-    input pipe_stall_ctrl_t pipe_stall_ctrl_i,
+    input rvxi_types_pkg::pipe_stall_ctrl_t pipe_stall_ctrl_i,
 
     output logic pc_if_en_o,
     output logic if_id_en_o,
@@ -2949,14 +2947,14 @@ endmodule
                                         
                                         
 module rvxi_pipeline_flush_unit (
-    input pipe_flush_ctrl_t pipe_flush_ctrl_i,
+    input rvxi_types_pkg::pipe_flush_ctrl_t pipe_flush_ctrl_i,
 
     input logic if_id_valid_i,
     input logic id_ex_valid_i,
     input logic ex_mem_valid_i,
     input logic mem_wb_valid_i,
 
-    output pipe_instr_valid_t pipe_instr_valid_o
+    output rvxi_types_pkg::pipe_instr_valid_t pipe_instr_valid_o
 );
 
     assign pipe_instr_valid_o.if_id_valid = if_id_valid_i &
@@ -2993,10 +2991,10 @@ endmodule
 module rvxi_exception_dispatch_unit #(
 	parameter int unsigned XLEN // pas certain que ça sert mais bon...                                        	
 ) (
-    input  logic                 dispatch_en_i,
-  	input  exception_info_t 	 exception_info_i,
+    input  logic                 				 dispatch_en_i,
+  	input  rvxi_types_pkg::exception_info_t 	 exception_info_i,
   
-	output exception_directive_t exception_directive_o
+	output rvxi_types_pkg::exception_directive_t exception_directive_o
 );
   
     initial begin
@@ -3007,8 +3005,8 @@ module rvxi_exception_dispatch_unit #(
  	assign exception_directive_o.valid = dispatch_en_i;
 
     
-  	localparam int unsigned NB_IN 	  = 2 ** $bits(exception_code_e);
-  	localparam int unsigned RES_WIDTH = $bits(exception_resolution_e);
+  	localparam int unsigned NB_IN 	  = 2 ** $bits(rvxi_types_pkg::exception_code_e);
+  	localparam int unsigned RES_WIDTH = $bits(rvxi_types_pkg::exception_resolution_e);
   
   	logic [$clog2(NB_IN)-1:0] dispatch_sel;
 	assign dispatch_sel = exception_info_i.cause;
@@ -3017,38 +3015,38 @@ module rvxi_exception_dispatch_unit #(
   	logic [RES_WIDTH-1:0] dispatch_mux_bus [NB_IN-1:0];
 
     assign dispatch_mux_bus = '{
-        EXC_RES_NONE, // 31 - Reserved
-        EXC_RES_NONE, // 30 - Reserved
-        EXC_RES_NONE, // 29 - Reserved
-        EXC_RES_NONE, // 28 - Reserved
-        EXC_RES_NONE, // 27 - Reserved
-        EXC_RES_NONE, // 26 - Reserved
-        EXC_RES_NONE, // 25 - Reserved
-        EXC_RES_NONE, // 24 - Reserved
-        EXC_RES_NONE, // 23 - Reserved
-        EXC_RES_NONE, // 22 - Reserved
-        EXC_RES_NONE, // 21 - Reserved
-        EXC_RES_NONE, // 20 - Reserved
-        EXC_RES_HALT, // 19 - EXC_HARDWARE_ERROR
-        EXC_RES_HALT, // 18 - EXC_SOFTWARE_CHECK
-        EXC_RES_NONE, // 17 - Reserved
-        EXC_RES_NONE, // 16 - Reserved
-        EXC_RES_HALT, // 15 - EXC_STORE_PAGE_FAULT
-        EXC_RES_NONE, // 14 - Reserved
-        EXC_RES_HALT, // 13 - EXC_LOAD_PAGE_FAULT
-        EXC_RES_HALT, // 12 - EXC_INSTR_PAGE_FAULT
-        EXC_RES_HALT, // 11 - EXC_ECALL_M_MODE
-        EXC_RES_NONE, // 10 - Reserved
-        EXC_RES_HALT, //  9 - EXC_ECALL_S_MODE
-        EXC_RES_HALT, //  8 - EXC_ECALL_U_MODE
-        EXC_RES_HALT, //  7 - EXC_STORE_ACCESS_FAULT
-        EXC_RES_HALT, //  6 - EXC_STORE_ADDR_MISALIGNED
-        EXC_RES_HALT, //  5 - EXC_LOAD_ACCESS_FAULT
-        EXC_RES_HALT, //  4 - EXC_LOAD_ADDR_MISALIGNED
-        EXC_RES_HALT, //  3 - EXC_BREAKPOINT
-        EXC_RES_HALT, //  2 - EXC_ILLEGAL_INSTR
-        EXC_RES_HALT, //  1 - EXC_INSTR_ACCESS_FAULT
-        EXC_RES_HALT  //  0 - EXC_INSTR_ADDR_MISALIGNED
+        rvxi_types_pkg::EXC_RES_NONE, // 31 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 30 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 29 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 28 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 27 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 26 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 25 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 24 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 23 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 22 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 21 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 20 - Reserved
+        rvxi_types_pkg::EXC_RES_HALT, // 19 - EXC_HARDWARE_ERROR
+        rvxi_types_pkg::EXC_RES_HALT, // 18 - EXC_SOFTWARE_CHECK
+        rvxi_types_pkg::EXC_RES_NONE, // 17 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 16 - Reserved
+        rvxi_types_pkg::EXC_RES_HALT, // 15 - EXC_STORE_PAGE_FAULT
+        rvxi_types_pkg::EXC_RES_NONE, // 14 - Reserved
+        rvxi_types_pkg::EXC_RES_HALT, // 13 - EXC_LOAD_PAGE_FAULT
+        rvxi_types_pkg::EXC_RES_HALT, // 12 - EXC_INSTR_PAGE_FAULT
+        rvxi_types_pkg::EXC_RES_HALT, // 11 - EXC_ECALL_M_MODE
+        rvxi_types_pkg::EXC_RES_NONE, // 10 - Reserved
+        rvxi_types_pkg::EXC_RES_HALT, //  9 - EXC_ECALL_S_MODE
+        rvxi_types_pkg::EXC_RES_HALT, //  8 - EXC_ECALL_U_MODE
+        rvxi_types_pkg::EXC_RES_HALT, //  7 - EXC_STORE_ACCESS_FAULT
+        rvxi_types_pkg::EXC_RES_HALT, //  6 - EXC_STORE_ADDR_MISALIGNED
+        rvxi_types_pkg::EXC_RES_HALT, //  5 - EXC_LOAD_ACCESS_FAULT
+        rvxi_types_pkg::EXC_RES_HALT, //  4 - EXC_LOAD_ADDR_MISALIGNED
+        rvxi_types_pkg::EXC_RES_HALT, //  3 - EXC_BREAKPOINT
+        rvxi_types_pkg::EXC_RES_HALT, //  2 - EXC_ILLEGAL_INSTR
+        rvxi_types_pkg::EXC_RES_HALT, //  1 - EXC_INSTR_ACCESS_FAULT
+        rvxi_types_pkg::EXC_RES_HALT  //  0 - EXC_INSTR_ADDR_MISALIGNED
     };
   
   	mux_nto1 #(
@@ -3070,14 +3068,14 @@ endmodule
 module rvxi_exception_resolution_unit #(
 	parameter int unsigned XLEN                                         	
 ) (
-  	input  exception_info_t 	 exception_info_i,
-  	input  exception_directive_t exception_directive_i,
+  	input  rvxi_types_pkg::exception_info_t 	 exception_info_i,
+  	input  rvxi_types_pkg::exception_directive_t exception_directive_i,
   
-  	input  pipe_flush_ctrl_t pipe_flush_ctrl_i,
-  	input  pipe_stall_ctrl_t pipe_stall_ctrl_i,
+  	input  rvxi_types_pkg::pipe_flush_ctrl_t pipe_flush_ctrl_i,
+  	input  rvxi_types_pkg::pipe_stall_ctrl_t pipe_stall_ctrl_i,
 
-  	output pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
-  	output pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
+  	output rvxi_types_pkg::pipe_flush_ctrl_t pipe_flush_ctrl_o, // on sort avec les valeurs modifiée
+  	output rvxi_types_pkg::pipe_stall_ctrl_t pipe_stall_ctrl_o, // same thing, on assigne pipe_stall_ctrl_c1 ET NON C0
 );
   
     initial begin
@@ -3088,8 +3086,8 @@ module rvxi_exception_resolution_unit #(
   
   	// EXC_RES_HALT resolution
   
-  	pipe_flush_ctrl_t halt_flush_ctrl;
-  	pipe_stall_ctrl_t halt_stall_ctrl;
+  	rvxi_types_pkg::pipe_flush_ctrl_t halt_flush_ctrl;
+  	rvxi_types_pkg::pipe_stall_ctrl_t halt_stall_ctrl;
   	
     always_comb begin
       	halt_flush_ctrl = pipe_flush_ctrl_i;
@@ -3102,8 +3100,8 @@ module rvxi_exception_resolution_unit #(
   
   	// EXC_RES_TRAP resolution (unimplemented)
 
-    pipe_flush_ctrl_t trap_flush_ctrl;
-    pipe_stall_ctrl_t trap_stall_ctrl;
+    rvxi_types_pkg::pipe_flush_ctrl_t trap_flush_ctrl;
+    rvxi_types_pkg::pipe_stall_ctrl_t trap_stall_ctrl;
 
     assign trap_flush_ctrl = halt_flush_ctrl;
     assign trap_stall_ctrl = halt_stall_ctrl;
@@ -3111,8 +3109,8 @@ module rvxi_exception_resolution_unit #(
 
     // EXC_RES_RETRY resolution (unimplemented)
 
-    pipe_flush_ctrl_t retry_flush_ctrl;
-    pipe_stall_ctrl_t retry_stall_ctrl;
+    rvxi_types_pkg::pipe_flush_ctrl_t retry_flush_ctrl;
+    rvxi_types_pkg::pipe_stall_ctrl_t retry_stall_ctrl;
 
     assign retry_flush_ctrl = halt_flush_ctrl;
     assign retry_stall_ctrl = halt_stall_ctrl;
@@ -3129,22 +3127,22 @@ module rvxi_exception_resolution_unit #(
 
             case (exception_directive_i.resolution)
 
-                EXC_RES_HALT: begin
+                rvxi_types_pkg::EXC_RES_HALT: begin
                     pipe_flush_ctrl_o = halt_flush_ctrl;
                     pipe_stall_ctrl_o = halt_stall_ctrl;
                 end
 
-                EXC_RES_TRAP: begin
+                rvxi_types_pkg::EXC_RES_TRAP: begin
                     pipe_flush_ctrl_o = trap_flush_ctrl;
                     pipe_stall_ctrl_o = trap_stall_ctrl;
                 end
 
-                EXC_RES_RETRY: begin
+                rvxi_types_pkg::EXC_RES_RETRY: begin
                     pipe_flush_ctrl_o = retry_flush_ctrl;
                     pipe_stall_ctrl_o = retry_stall_ctrl;
                 end
 
-                EXC_RES_NONE: begin
+                rvxi_types_pkg::EXC_RES_NONE: begin
                 end
 
                 default: begin
@@ -3207,79 +3205,79 @@ module rvxi_pipeline #(
   
   /**************************** PIPELINE SIGNALS ****************************/
   
-    pipe_reg_en_t pipe_reg_en;
-  	pipe_instr_valid_t pipe_instr_valid;
+    rvxi_types_pkg::pipe_reg_en_t 		pipe_reg_en;
+  	rvxi_types_pkg::pipe_instr_valid_t  pipe_instr_valid;
   
   /********************************************/
   
-  	pipe_stall_ctrl_t pipe_stall_ctrl_c0;
-    pipe_stall_ctrl_t pipe_stall_ctrl_c1;
-    pipe_stall_ctrl_t pipe_stall_ctrl_c2;
+  	rvxi_types_pkg::pipe_stall_ctrl_t  pipe_stall_ctrl_c0;
+    rvxi_types_pkg::pipe_stall_ctrl_t  pipe_stall_ctrl_c1;
+    rvxi_types_pkg::pipe_stall_ctrl_t  pipe_stall_ctrl_c2;
   
-  	pipe_flush_ctrl_t pipe_flush_ctrl_c0;
-  	pipe_flush_ctrl_t pipe_flush_ctrl_c1;
+  	rvxi_types_pkg::pipe_flush_ctrl_t  pipe_flush_ctrl_c0;
+  	rvxi_types_pkg::pipe_flush_ctrl_t  pipe_flush_ctrl_c1;
   
   /********************************************/
   
- 	dmem_ctrl_t dmem_ctrl_c0;
+ 	rvxi_types_pkg::dmem_ctrl_t  dmem_ctrl_c0;
   
   /********************************************/
  
-  	pc_in_t pc_in_d;
-  	pc_in_t pc_in_q;
+  	rvxi_types_pkg::pc_in_t  pc_in_d;
+  	rvxi_types_pkg::pc_in_t  pc_in_q;
   
   /********************************************/
   
-   	pc_if_t  pc_if_d;
-  	pc_if_t  pc_if_c0;  
-  	pc_if_t  pc_if_q;
+   	rvxi_types_pkg::pc_if_t  pc_if_d;
+  	rvxi_types_pkg::pc_if_t  pc_if_c0;  
+  	rvxi_types_pkg::pc_if_t  pc_if_q;
   
   /********************************************/
      
-    if_id_t  if_id_d0; // on dirait qu'il n'est pas utilisé, à inverstiguer 
-  	if_id_t  if_id_d;
-  	if_id_t  if_id_c0;
-  	if_id_t  if_id_q;
+    rvxi_types_pkg::if_id_t  if_id_d0; // on dirait qu'il n'est pas utilisé, à inverstiguer 
+  	rvxi_types_pkg::if_id_t  if_id_d;
+  	rvxi_types_pkg::if_id_t  if_id_c0;
+  	rvxi_types_pkg::if_id_t  if_id_q;
   
   /********************************************/
     
-    id_ex_t  id_ex_x;
-    id_ex_t  id_ex_d;
+    rvxi_types_pkg::id_ex_t  id_ex_x;
+    rvxi_types_pkg::id_ex_t  id_ex_d;
   
-    id_ex_t  id_ex_c0;
-  	id_ex_t  id_ex_c1;
-  	id_ex_t  id_ex_c2;
-    id_ex_t  id_ex_c2;
+    rvxi_types_pkg::id_ex_t  id_ex_c0;
+  	rvxi_types_pkg::id_ex_t  id_ex_c1;
+  	rvxi_types_pkg::id_ex_t  id_ex_c2;
+    rvxi_types_pkg::id_ex_t  id_ex_c2;
   
-    id_ex_t  id_ex_q;
-  
-  /********************************************/
-  
-    ex_mem_t  ex_mem_d;
-  	ex_mem_t  ex_mem_c0;
-  	ex_mem_t  ex_mem_q;
+    rvxi_types_pkg::id_ex_t  id_ex_q;
   
   /********************************************/
   
-    mem_wb_t  mem_wb_x;
-    mem_wb_t  mem_wb_d;
-  	mem_wb_t  mem_wb_c0;
-  	mem_wb_t  mem_wb_q;
+    rvxi_types_pkg::ex_mem_t  ex_mem_d;
+  	rvxi_types_pkg::ex_mem_t  ex_mem_c0;
+  	rvxi_types_pkg::ex_mem_t  ex_mem_q;
   
   /********************************************/
   
-  	wb_out_t wb_out_c0;
+    rvxi_types_pkg::mem_wb_t  mem_wb_x;
+    rvxi_types_pkg::mem_wb_t  mem_wb_d;
+  	rvxi_types_pkg::mem_wb_t  mem_wb_c0;
+  	rvxi_types_pkg::mem_wb_t  mem_wb_q;
+  
+  /********************************************/
+  
+  	rvxi_types_pkg::wb_out_t  wb_out_c0;
   
   /****************************** CPU STATE *********************************/
 
  
-    cpu_state_e cpu_state_q;
+    rvxi_types_pkg::cpu_state_e cpu_state_q;
 
     always_ff @(posedge clk_i or negedge rst_n_i) begin
         if (!rst_n_i)
-            cpu_state_q <= CPU_RUNNING;
+            cpu_state_q <= rvxi_types_pkg::CPU_RUNNING;
         else if (halt_req)
-            cpu_state_q <= CPU_HALTED;
+            cpu_state_q <= rvxi_types_pkg::CPU_HALTED;
     end
 
   
@@ -3287,7 +3285,7 @@ module rvxi_pipeline #(
 
     assign halt_req = resolution_directive.source_valid
                     & wb_out_c0.exception.valid
-                    & (resolution_directive.resolution == EXC_RES_HALT);
+                    & (resolution_directive.resolution == rvxi_types_pkg::EXC_RES_HALT);
 
   
   /**************************** PIPELINE CONTROL ****************************/
@@ -3412,8 +3410,8 @@ module rvxi_pipeline #(
 	);
   
   
-  	logic opcode_e instr_opcode;
-  	assign instr_opcode = opcode_e'(id_ex_x.instr[6:0]);
+  	logic rvxi_types_pkg::opcode_e instr_opcode;
+  	assign instr_opcode = rvxi_types_pkg::opcode_e'(id_ex_x.instr[6:0]);
   
     logic [2:0] imm_src;
 
@@ -3429,7 +3427,7 @@ module rvxi_pipeline #(
   
   	logic [XLEN-1:0] generated_imm;
   
-  	rvxi_imm_gen #( // SERT PLUS A GRAND CHOSE EN RÉALITÉ
+  	rvxi_imm_gen #(
       	.XLEN(XLEN)
     ) u_imm_gen (
         .inst_i(id_ex_x.instr),
@@ -3524,12 +3522,12 @@ module rvxi_pipeline #(
             if (br_misaligned) begin
               	if (packet.valid && !packet.exception.valid) begin
                   	id_ex_q.exception.valid = '1;
-                  	id_ex_q.exception.cause = exception_code_e::EXC_INSTR_ADDR_MISALIGNED;
+                  	id_ex_q.exception.cause = rvxi_types_pkg::EXC_INSTR_ADDR_MISALIGNED;
               		id_ex_q.exception.tval  = br_target;
               	end
             end
             else begin
-                pc_in_q.pc_sel    = pc_sel_e::PC_TARGET;
+                pc_in_q.pc_sel    = rvxi_types_pkg::PC_TARGET;
                 pc_in_q.target_pc = br_target;
             end
         end
@@ -3581,9 +3579,9 @@ module rvxi_pipeline #(
         .DATA_WIDTH(DMEM_DATA_WIDTH),
     	.DEPTH(DMEM_DEPTH)
     ) u_dmem (
-        .clk_i(clk_i),
-        .rst_n_i(rst_n_i),
-      	.en_i(~(halt_req | (cpu_state_q == CPU_HALTED))),
+        .clk_i	 (clk_i),
+        .rst_n_i (rst_n_i),
+      	.en_i	 (~(halt_req | (cpu_state_q == rvxi_types_pkg::CPU_HALTED))),
 
       	.addr_i  (dmem_ctrl_c0.addr),
       	.wdata_i (dmem_ctrl_c0.wdata),
@@ -3670,7 +3668,7 @@ module rvxi_pipeline #(
    /************************** EXCEPTION MANAGEMENT **************************/
 
   
-  	exception_directive_t resolution_directive;
+  	rvxi_types_pkg::exception_directive_t resolution_directive;
   
   
   	rvxi_exception_dispatch_unit #(
@@ -3700,7 +3698,7 @@ module rvxi_pipeline #(
     always_comb begin
       	pipe_stall_ctrl_c2 = pipe_stall_ctrl_c1;
       	pipe_stall_ctrl_c2.stall_all = pipe_stall_ctrl_c1.stall_all
-                                  	 | (cpu_state_q == CPU_HALTED);
+                                  	 | (cpu_state_q == rvxi_types_pkg::CPU_HALTED);
     end
 
 
@@ -3724,7 +3722,7 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_register_file (
         .clk_i    (clk_i),
-      	.en_i     (wb_out_c0.wr_en & ~(halt_req | (cpu_state_q == CPU_HALTED))),
+      	.en_i     (wb_out_c0.wr_en & ~(halt_req | (cpu_state_q == rvxi_types_pkg::CPU_HALTED))),
       	.rst_n_i  ({NUM_REGS{rst_n_i}}),
       	.wr_en_i  (regf_wr_en & {NUM_REGS{wb_out_c0.wr_en}}),
       	.wr_data_i({NUM_REGS{wb_out_c0.data}}),
@@ -3782,56 +3780,4 @@ endmodule
     
     
     
-    
-    
-    
-/***********************************************************************************************/
-
- 
-
-
-module tb_d_flip_flop;
-    logic clk_i;
-    logic rst_n_i;
-    logic en_i;
-    logic d_i;
-    logic q_o;
   
-    d_flip_flop dut (
-      .en_i(en_i),
-      .rst_n_i(rst_n_i),
-      .clk_i(clk_i),
-      .d_i(d_i),
-      .q_o(q_o)
-    );
-
-    always #5 clk_i = ~clk_i;
-  
-    /*************************************************/
-  
-    initial begin
-        $dumpfile("dump.vcd");
-    	$dumpvars(0, tb_d_flip_flop);
-      
-      	clk_i   = 0;
-        rst_n_i = 0;
-        en_i    = 1;
-        d_i     = 1;
-      
-      
-      	#12 rst_n_i = 1;
-      
-      	#10 d_i = d_i;
-      	#20;
-      
-      $display("Elapsed=%0t | q_o=%b", $time, q_o);
-      
-      	#10 d_i = 0;
-      	#20;
-      
-        $display("Elapsed=%0t | q_o=%b", $time, q_o);
-
-        #20 $finish;
-    end
-  
-endmodule
