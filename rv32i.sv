@@ -2320,6 +2320,36 @@ module rvxi_ex_stage #(
 
     // regarde, moi, je v ais l'implémenter comme je veux:
     // on a le registre interetage lors du front. il stocke 
+  
+  
+  
+  	// POUR LE TRANSFERT DES DATA DU STORE INSTR
+  
+
+  	logic st_data_mux_sel;
+    assign st_data_mux_sel = id_ex_i.mem_op == rvxi_types_pkg::MEM_STORE;
+
+  	logic [XLEN-1:0] st_data_mux_bus [2];
+    assign st_data_mux_bus = '{
+    	'0, 			 // [0]
+      	id_ex_i.rs2_data // [1]
+    };
+  
+    mux_nto1 #(
+    	.NB_IN($size(st_data_mux_bus)),
+      	.DATA_WIDTH(XLEN)
+    ) u_st_sel_mux (
+      	.sel_i(st_data_mux_sel),
+      	.data_i(st_data_mux_bus),
+      	.data_o(ex_mem_o.store_data)
+    );
+
+  	
+  	
+  	
+  
+  
+  
 
 
 
