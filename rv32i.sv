@@ -2633,7 +2633,8 @@ module rvxi_raw_detection_unit #(
         	else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
     end
   
-  	logic rd_nonzero_we = rd_we_i & (rd_i != 0);
+  	logic rd_nonzero_we;
+  	assign rd_nonzero_we = rd_we_i & (rd_i != 0);
   
   	assign rs1_raw_hazard_o = rd_nonzero_we & (rs1_en_i & (rs1_i == rd_i));
   	assign rs2_raw_hazard_o = rd_nonzero_we & (rs2_en_i & (rs2_i == rd_i));
@@ -3052,38 +3053,38 @@ module rvxi_exception_dispatch_unit #(
   	logic [RES_WIDTH-1:0] dispatch_mux_bus [NB_IN-1:0];
 
     assign dispatch_mux_bus = '{
-        rvxi_types_pkg::EXC_RES_NONE, // 31 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 30 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 29 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 28 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 27 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 26 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 25 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 24 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 23 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 22 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 21 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 20 - Reserved
-        rvxi_types_pkg::EXC_RES_HALT, // 19 - EXC_HARDWARE_ERROR
-        rvxi_types_pkg::EXC_RES_HALT, // 18 - EXC_SOFTWARE_CHECK
-        rvxi_types_pkg::EXC_RES_NONE, // 17 - Reserved
-        rvxi_types_pkg::EXC_RES_NONE, // 16 - Reserved
-        rvxi_types_pkg::EXC_RES_HALT, // 15 - EXC_STORE_PAGE_FAULT
-        rvxi_types_pkg::EXC_RES_NONE, // 14 - Reserved
-        rvxi_types_pkg::EXC_RES_HALT, // 13 - EXC_LOAD_PAGE_FAULT
-        rvxi_types_pkg::EXC_RES_HALT, // 12 - EXC_INSTR_PAGE_FAULT
-        rvxi_types_pkg::EXC_RES_HALT, // 11 - EXC_ECALL_M_MODE
-        rvxi_types_pkg::EXC_RES_NONE, // 10 - Reserved
-        rvxi_types_pkg::EXC_RES_HALT, //  9 - EXC_ECALL_S_MODE
-        rvxi_types_pkg::EXC_RES_HALT, //  8 - EXC_ECALL_U_MODE
-        rvxi_types_pkg::EXC_RES_HALT, //  7 - EXC_STORE_ACCESS_FAULT
-        rvxi_types_pkg::EXC_RES_HALT, //  6 - EXC_STORE_ADDR_MISALIGNED
-        rvxi_types_pkg::EXC_RES_HALT, //  5 - EXC_LOAD_ACCESS_FAULT
-        rvxi_types_pkg::EXC_RES_HALT, //  4 - EXC_LOAD_ADDR_MISALIGNED
-        rvxi_types_pkg::EXC_RES_HALT, //  3 - EXC_BREAKPOINT
-        rvxi_types_pkg::EXC_RES_HALT, //  2 - EXC_ILLEGAL_INSTR
+        rvxi_types_pkg::EXC_RES_HALT, //  0 - EXC_INSTR_ADDR_MISALIGNED
         rvxi_types_pkg::EXC_RES_HALT, //  1 - EXC_INSTR_ACCESS_FAULT
-        rvxi_types_pkg::EXC_RES_HALT  //  0 - EXC_INSTR_ADDR_MISALIGNED
+        rvxi_types_pkg::EXC_RES_HALT, //  2 - EXC_ILLEGAL_INSTR
+        rvxi_types_pkg::EXC_RES_HALT, //  3 - EXC_BREAKPOINT
+        rvxi_types_pkg::EXC_RES_HALT, //  4 - EXC_LOAD_ADDR_MISALIGNED
+        rvxi_types_pkg::EXC_RES_HALT, //  5 - EXC_LOAD_ACCESS_FAULT
+        rvxi_types_pkg::EXC_RES_HALT, //  6 - EXC_STORE_ADDR_MISALIGNED
+        rvxi_types_pkg::EXC_RES_HALT, //  7 - EXC_STORE_ACCESS_FAULT
+        rvxi_types_pkg::EXC_RES_HALT, //  8 - EXC_ECALL_U_MODE
+        rvxi_types_pkg::EXC_RES_HALT, //  9 - EXC_ECALL_S_MODE
+        rvxi_types_pkg::EXC_RES_NONE, // 10 - Reserved
+        rvxi_types_pkg::EXC_RES_HALT, // 11 - EXC_ECALL_M_MODE
+        rvxi_types_pkg::EXC_RES_HALT, // 12 - EXC_INSTR_PAGE_FAULT
+        rvxi_types_pkg::EXC_RES_HALT, // 13 - EXC_LOAD_PAGE_FAULT
+        rvxi_types_pkg::EXC_RES_NONE, // 14 - Reserved
+        rvxi_types_pkg::EXC_RES_HALT, // 15 - EXC_STORE_PAGE_FAULT
+        rvxi_types_pkg::EXC_RES_NONE, // 16 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 17 - Reserved
+        rvxi_types_pkg::EXC_RES_HALT, // 18 - EXC_SOFTWARE_CHECK
+        rvxi_types_pkg::EXC_RES_HALT, // 19 - EXC_HARDWARE_ERROR
+        rvxi_types_pkg::EXC_RES_NONE, // 20 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 21 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 22 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 23 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 24 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 25 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 26 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 27 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 28 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 29 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE, // 30 - Reserved
+        rvxi_types_pkg::EXC_RES_NONE  // 31 - Reserved
     };
   
   	mux_nto1 #(
@@ -3286,7 +3287,7 @@ module rvxi_pipeline #(
   	rvxi_types_pkg::id_ex_t  id_ex_c1;
   	rvxi_types_pkg::id_ex_t  id_ex_c2;
     rvxi_types_pkg::id_ex_t  id_ex_c3;
-    rvxi_types_pkg::id_ex_t  id_ex_c4;
+    //rvxi_types_pkg::id_ex_t  id_ex_c4;
   
     rvxi_types_pkg::id_ex_t  id_ex_q;
   
@@ -3378,7 +3379,7 @@ module rvxi_pipeline #(
      	pc_if_c0 = pc_if_d; // sert a quoi dans le fond?
      end
   
-  
+  /*
      register #(
        	.WIDTH($bits(pc_if_d))
      ) u_pc_if_register (
@@ -3388,6 +3389,23 @@ module rvxi_pipeline #(
        	.data_i  (pc_if_c0),
        	.data_o  (pc_if_q)
      );
+  */
+  
+  
+      always_ff @(posedge clk_i or negedge rst_n_i) begin
+          if (!rst_n_i) begin
+              pc_if_q <= '{
+                  valid:     1'b1,
+                  pc:        rvxi_config_pkg::RESET_PC,
+                  exception: '0
+              };
+          end
+          else if (pipe_reg_en.pc_if_en) begin
+              pc_if_q <= pc_if_d;
+          end
+      end
+
+
   
   
   	rvxi_if_stage #(
@@ -3396,6 +3414,7 @@ module rvxi_pipeline #(
       	.pc_if_i(pc_if_q),
     	.if_id_o(if_id_d)
 	);
+
   
   
   	logic [IMEM_DATA_WIDTH-1:0] imem_instr;
@@ -3482,8 +3501,8 @@ module rvxi_pipeline #(
 
   	
     always_comb begin
-        id_ex_c1 = id_ex_c0;
-        id_ex_c1.valid = pipe_instr_valid.id_ex_valid; // cause problème de sync valid? avec le id_ex_0?
+        id_ex_c0 = id_ex_d; // le probleme est ici, anciennement: id_ex_c0
+        id_ex_c0.valid = pipe_instr_valid.id_ex_valid; // cause problème de sync valid? avec le id_ex_0?
     end
   
     
@@ -3493,8 +3512,8 @@ module rvxi_pipeline #(
         .clk_i   (clk_i),
         .rst_n_i (rst_n_i),
       	.en_i	 (pipe_reg_en.id_ex_en),
-      	.data_i  (id_ex_c2),
-      	.data_o  (id_ex_c3)
+      	.data_i  (id_ex_c1),
+      	.data_o  (id_ex_c2)
     );
   
 
@@ -3504,7 +3523,7 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_interlock_mu (
       	.id_instr_i(id_ex_c0), // à voir, pas 100% certain
-      	.ex_instr_i(id_ex_c3),
+      	.ex_instr_i(id_ex_c2),
       	.pc_if_stall_o(pipe_stall_ctrl_c0.pc_if_stall),
       	.if_id_stall_o(pipe_stall_ctrl_c0.if_id_stall),
       	.id_ex_flush_o(pipe_flush_ctrl_c0.id_ex_flush)
@@ -3519,7 +3538,7 @@ module rvxi_pipeline #(
     rvxi_bypass_management_unit #(
       	.XLEN(XLEN)
     ) u_bypass_mu (
-      	.id_ex_i(id_ex_c3),
+      	.id_ex_i(id_ex_c2),
      	.ex_mem_i(ex_mem_q),
       	.mem_wb_i(mem_wb_q),
         .fwd_rs1_data_o(rs1_fwd),
@@ -3528,10 +3547,10 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-    	id_ex_c4 = id_ex_c3;
+    	id_ex_c3 = id_ex_c2;
 
-        id_ex_c4.rs1_data = rs1_fwd;
-        id_ex_c4.rs2_data = rs2_fwd;
+        id_ex_c3.rs1_data = rs1_fwd;
+        id_ex_c3.rs2_data = rs2_fwd;
  	end
   
   
@@ -3542,7 +3561,7 @@ module rvxi_pipeline #(
     rvxi_branch_management_unit #(
       	.XLEN(XLEN)
     ) u_branch_mu (
-      	.id_ex_i(id_ex_c4),
+      	.id_ex_i(id_ex_c3),
         .taken_o(br_taken),
         .misaligned_o(br_misaligned),
         .target_o(br_target)
@@ -3550,7 +3569,7 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-      	id_ex_q = id_ex_c4;
+      	id_ex_q = id_ex_c3;
         pc_in_q = pc_in_d;
 
         if (br_taken) begin
@@ -3766,13 +3785,13 @@ module rvxi_pipeline #(
   
 
     always_comb begin
-        id_ex_c2 = id_ex_c1;
+        id_ex_c1 = id_ex_c0;
 
-        id_ex_c2.rs1_data = id_ex_c2.uses_rs1
-      					  ? regf_rd_data[id_ex_c2.rs1] : '0;
+        id_ex_c1.rs1_data = id_ex_c1.uses_rs1
+      					  ? regf_rd_data[id_ex_c1.rs1] : '0;
 
-        id_ex_c2.rs2_data = id_ex_c2.uses_rs2
-      					  ? regf_rd_data[id_ex_c2.rs2] : '0;
+        id_ex_c1.rs1_data = id_ex_c1.uses_rs2
+      					  ? regf_rd_data[id_ex_c1.rs2] : '0;
     end
   
 
