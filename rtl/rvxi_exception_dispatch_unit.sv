@@ -2,12 +2,12 @@
 // Licensed under the terms described in the LICENSE file      
                                                                      
 module rvxi_exception_dispatch_unit #(
-	  parameter int unsigned XLEN // useless??                                        	
+	parameter int unsigned XLEN // useless??                                        	
 ) (
-    input  logic                 				         dispatch_en_i,
+	input  logic                 				   dispatch_en_i,
   	input  rvxi_types_pkg::exception_info_t 	   exception_info_i,
   
-	  output rvxi_types_pkg::exception_directive_t exception_directive_o
+	output rvxi_types_pkg::exception_directive_t exception_directive_o
 );
   
     initial begin
@@ -15,14 +15,14 @@ module rvxi_exception_dispatch_unit #(
         	  else $fatal(1, "Unsupported XLEN: got %0d, expected 32 or 64", XLEN);
    	end
   
- 	  assign exception_directive_o.source_valid = dispatch_en_i;
+ 	assign exception_directive_o.source_valid = dispatch_en_i;
 
     
   	localparam int unsigned NB_IN 	  = 2 ** $bits(rvxi_types_pkg::exception_code_e);
   	localparam int unsigned RES_WIDTH = $bits(rvxi_types_pkg::exception_resolution_e);
   
   	logic [$clog2(NB_IN)-1:0] dispatch_sel;
-	  assign dispatch_sel = exception_info_i.cause;
+	assign dispatch_sel = exception_info_i.cause;
   
   
   	logic [RES_WIDTH-1:0] dispatch_mux_bus [NB_IN-1:0];
@@ -64,7 +64,7 @@ module rvxi_exception_dispatch_unit #(
   
   	mux_nto1 #(
         .NB_IN(NB_IN),
-     	  .DATA_WIDTH(RES_WIDTH)
+     	.DATA_WIDTH(RES_WIDTH)
     ) u_exc_dispatch_mux (
       	.sel_i(dispatch_sel),
         .data_i(dispatch_mux_bus),

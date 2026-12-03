@@ -23,7 +23,7 @@ module mux_nto1 #(
   
   
   	if (NB_IN == 2) begin : gen_base
-    	assign data_o = sel_i[0] ? data_i[1] : data_i[0];
+    assign data_o = sel_i[0] ? data_i[1] : data_i[0];
 	end else begin : gen_recursive
 
         for (genvar i = 0; i < (NB_IN >> 1); i++) begin : gen_pairs

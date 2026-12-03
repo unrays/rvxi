@@ -2,10 +2,10 @@
 // Licensed under the terms described in the LICENSE file
 
 module rvxi_ex_stage #(
-	  parameter int unsigned XLEN 
+	parameter int unsigned XLEN 
 ) (
     input  rvxi_types_pkg::id_ex_t id_ex_i,
-	  output rvxi_types_pkg::ex_mem_t ex_mem_o
+	output rvxi_types_pkg::ex_mem_t ex_mem_o
 );
   
     initial begin
@@ -24,12 +24,12 @@ module rvxi_ex_stage #(
   
   
     rvxi_alu #(
-      .XLEN(XLEN)
+      	.XLEN(XLEN)
     ) u_pc_plus4_alu (
-      .op_i(rvxi_types_pkg::ALU_ADD),
-      .operand_a_i(id_ex_i.pc),
-      .operand_b_i(4),
-      .result_o(ex_mem_o.pc_plus4)
+    	.op_i(rvxi_types_pkg::ALU_ADD),
+      	.operand_a_i(id_ex_i.pc),
+      	.operand_b_i(4),
+      	.result_o(ex_mem_o.pc_plus4)
     );
 
 
@@ -48,12 +48,12 @@ module rvxi_ex_stage #(
     assign a_sel_mux_bus = '{id_ex_i.rs1_data, id_ex_i.pc};
 
     mux_nto1 #(
-      .NB_IN(2),
-      .DATA_WIDTH(XLEN)
+    	.NB_IN(2),
+      	.DATA_WIDTH(XLEN)
     ) u_a_mux (
-      .sel_i(id_ex_i.alu_a_sel),
-      .data_i(a_sel_mux_bus),
-      .data_o(alu_operand_a)
+      	.sel_i(id_ex_i.alu_a_sel),
+      	.data_i(a_sel_mux_bus),
+      	.data_o(alu_operand_a)
     );
 
 
@@ -65,12 +65,12 @@ module rvxi_ex_stage #(
     assign b_sel_mux_bus = '{id_ex_i.rs2_data, id_ex_i.imm};
 
     mux_nto1 #(
-      .NB_IN(2),
-      .DATA_WIDTH(XLEN)
+    	.NB_IN(2),
+      	.DATA_WIDTH(XLEN)
     ) u_b_mux (
-      .sel_i(id_ex_i.alu_b_sel),
-      .data_i(b_sel_mux_bus),
-      .data_o(alu_operand_b)
+      	.sel_i(id_ex_i.alu_b_sel),
+      	.data_i(b_sel_mux_bus),
+      	.data_o(alu_operand_b)
     );
 
 
@@ -84,7 +84,7 @@ module rvxi_ex_stage #(
     };
   
     mux_nto1 #(
-    	  .NB_IN($size(st_data_mux_bus)),
+    	.NB_IN($size(st_data_mux_bus)),
       	.DATA_WIDTH(XLEN)
     ) u_st_sel_mux (
       	.sel_i(st_data_mux_sel),
@@ -94,14 +94,14 @@ module rvxi_ex_stage #(
 
 
 
-	  // adder??
+	// adder??
     rvxi_alu #(
-      .XLEN(XLEN)
+    	.XLEN(XLEN)
     ) u_op_alu (
-      .op_i(id_ex_i.alu_op),
-      .operand_a_i(alu_operand_a),
-      .operand_b_i(alu_operand_b),
-      .result_o(ex_mem_o.alu_result)
+      	.op_i(id_ex_i.alu_op),
+      	.operand_a_i(alu_operand_a),
+      	.operand_b_i(alu_operand_b),
+      	.result_o(ex_mem_o.alu_result)
     );
       
 endmodule

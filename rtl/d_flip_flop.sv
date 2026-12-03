@@ -12,8 +12,8 @@ module d_flip_flop (
 );
   
     always_ff @(posedge clk_i or negedge rst_n_i) begin
-      if (!rst_n_i) q_o <= '0;
-      else if (en_i) q_o <= d_i;
+    	if (!rst_n_i) q_o <= '0;
+      	else if (en_i) q_o <= d_i;
     end
   
 endmodule

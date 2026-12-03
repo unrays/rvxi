@@ -20,12 +20,12 @@ module rvxi_pipeline #(
     localparam int unsigned DMEM_DATA_WIDTH = XLEN;
 
 
-  /**************************** PIPELINE SIGNALS ****************************/
+	/**************************** PIPELINE SIGNALS ****************************/
   
     rvxi_types_pkg::pipe_reg_en_t 		pipe_reg_en;
   	rvxi_types_pkg::pipe_instr_valid_t  pipe_instr_valid;
   
-  /********************************************/
+	/********************************************/
   
   	rvxi_types_pkg::pipe_stall_ctrl_t  pipe_stall_ctrl_c0;
     rvxi_types_pkg::pipe_stall_ctrl_t  pipe_stall_ctrl_c1;
@@ -34,29 +34,29 @@ module rvxi_pipeline #(
   	rvxi_types_pkg::pipe_flush_ctrl_t  pipe_flush_ctrl_c0;
   	rvxi_types_pkg::pipe_flush_ctrl_t  pipe_flush_ctrl_c1;
   
-  /********************************************/
+	/********************************************/
   
- 	  rvxi_types_pkg::dmem_ctrl_t  dmem_ctrl_c0;
+ 	rvxi_types_pkg::dmem_ctrl_t  dmem_ctrl_c0;
   
-  /********************************************/
+	/********************************************/
  
   	rvxi_types_pkg::pc_in_t  pc_in_d;
   	rvxi_types_pkg::pc_in_t  pc_in_q;
   
-  /********************************************/
+	/********************************************/
   
    	rvxi_types_pkg::pc_if_t  pc_if_d;
   	rvxi_types_pkg::pc_if_t  pc_if_c0;  
   	rvxi_types_pkg::pc_if_t  pc_if_q;
   
-  /********************************************/
+	/********************************************/
      
     rvxi_types_pkg::if_id_t  if_id_d0;
   	rvxi_types_pkg::if_id_t  if_id_d;
   	rvxi_types_pkg::if_id_t  if_id_c0;
   	rvxi_types_pkg::if_id_t  if_id_q;
   
-  /********************************************/
+	/********************************************/
     
     rvxi_types_pkg::id_ex_t  id_ex_x;
     rvxi_types_pkg::id_ex_t  id_ex_d;
@@ -65,28 +65,27 @@ module rvxi_pipeline #(
   	rvxi_types_pkg::id_ex_t  id_ex_c1;
   	rvxi_types_pkg::id_ex_t  id_ex_c2;
     rvxi_types_pkg::id_ex_t  id_ex_c3;
-    //rvxi_types_pkg::id_ex_t  id_ex_c4;
   
     rvxi_types_pkg::id_ex_t  id_ex_q;
   
-  /********************************************/
+	/********************************************/
   
     rvxi_types_pkg::ex_mem_t  ex_mem_d;
   	rvxi_types_pkg::ex_mem_t  ex_mem_c0;
   	rvxi_types_pkg::ex_mem_t  ex_mem_q;
   
-  /********************************************/
+	/********************************************/
   
     rvxi_types_pkg::mem_wb_t  mem_wb_x;
     rvxi_types_pkg::mem_wb_t  mem_wb_d;
   	rvxi_types_pkg::mem_wb_t  mem_wb_c0;
   	rvxi_types_pkg::mem_wb_t  mem_wb_q;
   
-  /********************************************/
+	/********************************************/
   
   	rvxi_types_pkg::wb_out_t  wb_out_c0;
   
-  /****************************** CPU STATE *********************************/
+	/****************************** CPU STATE *********************************/
 
  
     rvxi_types_pkg::cpu_state_e cpu_state_q;
@@ -106,7 +105,7 @@ module rvxi_pipeline #(
                     & (resolution_directive.resolution == rvxi_types_pkg::EXC_RES_HALT);
 
   
-  /**************************** PIPELINE CONTROL ****************************/
+	/**************************** PIPELINE CONTROL ****************************/
 
   
     rvxi_pipeline_stall_unit u_pipeline_stall_unit (
@@ -129,13 +128,13 @@ module rvxi_pipeline #(
         .mem_wb_valid_i    (mem_wb_d.valid),
 
         .pipe_instr_valid_o(pipe_instr_valid)
-    );
+	);
 
   
-  /****************************** PC STAGE **********************************/
+	/****************************** PC STAGE **********************************/
 
 
-	  always_comb begin
+	always_comb begin
         pc_in_d.curr_pc   = pc_if_q.pc;
         pc_in_d.pc_sel    = rvxi_types_pkg::PC_NEXT;
         pc_in_d.target_pc = rvxi_config_pkg::RESET_PC;
@@ -143,31 +142,31 @@ module rvxi_pipeline #(
   
   
     rvxi_pc_stage #(
-    	  .XLEN(XLEN)
+    	.XLEN(XLEN)
     ) u_pc_stage (
       	.pc_in_i(pc_in_q),
       	.pc_if_o(pc_if_d)
     );
 
   
-  /******************************** PC/IF ***********************************/
+	/******************************** PC/IF ***********************************/
 
   
     always_comb begin
-    	  pc_if_c0 = pc_if_d;
+    	pc_if_c0 = pc_if_d;
     end
   
   
     always_ff @(posedge clk_i or negedge rst_n_i) begin
     	if (!rst_n_i) begin
-        	  pc_if_q <= '{
-            	  valid:     1'b1,
+        	pc_if_q <= '{
+            	valid:     1'b1,
                 pc:        rvxi_config_pkg::RESET_PC,
                 exception: '0
             };
-        end
+    	end
         else if (pipe_reg_en.pc_if_en) begin
-            pc_if_q <= pc_if_d;
+        	pc_if_q <= pc_if_d;
      	end
     end
   
@@ -176,7 +175,7 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_if_stage (
       	.pc_if_i(pc_if_q),
-    	  .if_id_o(if_id_d)
+    	.if_id_o(if_id_d)
 	);
 
   
@@ -199,7 +198,7 @@ module rvxi_pipeline #(
     );
   
   
-  /******************************** IF/ID ***********************************/
+	/******************************** IF/ID ***********************************/
 
   
     always_comb begin
@@ -260,7 +259,7 @@ module rvxi_pipeline #(
   
   
   
-  /******************************** ID/EX ***********************************/
+	/******************************** ID/EX ***********************************/
 
   	
     always_comb begin
@@ -302,7 +301,7 @@ module rvxi_pipeline #(
       	.XLEN(XLEN)
     ) u_bypass_mu (
       	.id_ex_i(id_ex_c2),
-     	  .ex_mem_i(ex_mem_q),
+     	.ex_mem_i(ex_mem_q),
       	.mem_wb_i(mem_wb_q),
         .fwd_rs1_data_o(rs1_fwd),
         .fwd_rs2_data_o(rs2_fwd)
@@ -310,7 +309,7 @@ module rvxi_pipeline #(
   
   
     always_comb begin
-    	  id_ex_c3 = id_ex_c2;
+    	id_ex_c3 = id_ex_c2;
 
         id_ex_c3.rs1_data = rs1_fwd;
         id_ex_c3.rs2_data = rs2_fwd;
@@ -340,7 +339,7 @@ module rvxi_pipeline #(
               	if (id_ex_q.valid && !id_ex_q.exception.valid) begin
                   	id_ex_q.exception.valid = '1;
                   	id_ex_q.exception.cause = rvxi_types_pkg::EXC_INSTR_ADDR_MISALIGNED;
-              		  id_ex_q.exception.tval  = br_target;
+              		id_ex_q.exception.tval  = br_target;
               	end
             end
             else begin
@@ -356,7 +355,7 @@ module rvxi_pipeline #(
     ) u_ex_stage (
       	.id_ex_i  (id_ex_q),
       	.ex_mem_o (ex_mem_d)
-	  );
+	);
 
   
 	/******************************** EX/MEM **********************************/
@@ -448,13 +447,13 @@ module rvxi_pipeline #(
     );
   
  
-	  always_comb begin
-    	  mem_wb_d = mem_wb_x;
-		    mem_wb_d.wb_data = wb_data_mux_out; 
+	always_comb begin
+    	mem_wb_d = mem_wb_x;
+		mem_wb_d.wb_data = wb_data_mux_out; 
     end
 
   
-	/******************************** MEM/WB *********************************/  
+    /******************************** MEM/WB *********************************/  
 
   
     always_comb begin
@@ -482,14 +481,14 @@ module rvxi_pipeline #(
     );
   
   
-  /************************** EXCEPTION MANAGEMENT **************************/
+	/************************** EXCEPTION MANAGEMENT **************************/
 
   
   	rvxi_types_pkg::exception_directive_t resolution_directive;
   
   
   	rvxi_exception_dispatch_unit #(
-    	  .XLEN(XLEN)
+    	.XLEN(XLEN)
     ) u_exception_du (
       	.dispatch_en_i		   (wb_out_c0.valid),
       	.exception_info_i	   (wb_out_c0.exception),
@@ -499,9 +498,9 @@ module rvxi_pipeline #(
   
   
   	rvxi_exception_resolution_unit #(
-    	  .XLEN(XLEN)
+    	.XLEN(XLEN)
     ) u_exception_ru (
-        .exception_info_i	   (wb_out_c0.exception),
+    	.exception_info_i	   (wb_out_c0.exception),
         .exception_directive_i (resolution_directive),
 
         .pipe_flush_ctrl_i 	   (pipe_flush_ctrl_c0),
@@ -519,7 +518,7 @@ module rvxi_pipeline #(
     end
 
 
-  /**************************** REGISTER FILE *******************************/
+	/**************************** REGISTER FILE *******************************/
 
   
   	logic [XLEN-1:0] regf_wr_en;
@@ -551,10 +550,10 @@ module rvxi_pipeline #(
         id_ex_c1 = id_ex_c0;
 
         id_ex_c1.rs1_data = id_ex_c1.uses_rs1
-      					          ? regf_rd_data[id_ex_c1.rs1] : '0;
+      					  ? regf_rd_data[id_ex_c1.rs1] : '0;
 
         id_ex_c1.rs1_data = id_ex_c1.uses_rs2
-      					          ? regf_rd_data[id_ex_c1.rs2] : '0;
+      					  ? regf_rd_data[id_ex_c1.rs2] : '0;
     end
   
 endmodule

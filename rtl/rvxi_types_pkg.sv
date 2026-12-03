@@ -233,8 +233,8 @@ package rvxi_types_pkg;
     // ID -> EX
 
     typedef struct packed {
-        logic        	  valid;
-         exception_info_t exception;
+    	logic        	  valid;
+        exception_info_t exception;
 
         logic [rvxi_config_pkg::XLEN-1:0] 		 pc;
         logic [rvxi_config_pkg::INSTR_WIDTH-1:0] instr;

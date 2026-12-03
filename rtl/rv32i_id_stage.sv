@@ -2,8 +2,8 @@
 // Licensed under the terms described in the LICENSE file
 
 module rv32i_id_stage (
-    input  rvxi_types_pkg::if_id_t if_id_i,
-	  output rvxi_types_pkg::id_ex_t id_ex_o
+	input  rvxi_types_pkg::if_id_t if_id_i,
+	output rvxi_types_pkg::id_ex_t id_ex_o
 );
 
   	rvxi_types_pkg::opcode_e instr_opcode;
@@ -15,13 +15,13 @@ module rv32i_id_stage (
   	assign instr_funct7_b5 = if_id_i.instr[30];
   
   	logic const_zero;
- 	  assign const_zero = 0;
+ 	assign const_zero = 0;
   
   
 
   
   	localparam logic [31:0] ECALL_ENCODING  = 32'h00000073;
-	  localparam logic [31:0] EBREAK_ENCODING = 32'h00100073;
+	localparam logic [31:0] EBREAK_ENCODING = 32'h00100073;
   
   	localparam rvxi_types_pkg::exception_code_e DEFAULT_EXC_ECALL_CODE = rvxi_types_pkg::EXC_ECALL_M_MODE; // m-mode by default
   
@@ -111,9 +111,9 @@ module rv32i_id_stage (
       	rvxi_types_pkg::ALU_SLL,
       	rvxi_types_pkg::ALU_SLT,
       	rvxi_types_pkg::ALU_SLTU,
-     	  rvxi_types_pkg::ALU_XOR,
+     	rvxi_types_pkg::ALU_XOR,
       	(instr_funct7_b5) ? rvxi_types_pkg::ALU_SRA : rvxi_types_pkg::ALU_SRL,
-		    rvxi_types_pkg::ALU_OR,
+		rvxi_types_pkg::ALU_OR,
       	rvxi_types_pkg::ALU_AND
     };
   
@@ -150,7 +150,7 @@ module rv32i_id_stage (
   
   
   	assign decoded_load = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -182,7 +182,7 @@ module rv32i_id_stage (
 
 
     assign decoded_misc_mem = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -214,7 +214,7 @@ module rv32i_id_stage (
 
   
   	assign decoded_i_alu = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -246,7 +246,7 @@ module rv32i_id_stage (
 
 
   	assign decoded_auipc = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -270,7 +270,7 @@ module rv32i_id_stage (
         branch : rvxi_types_pkg::BR_NONE,
 
         mem_op     : rvxi_types_pkg::MEM_NONE,
- 		    mem_funct3 : const_zero,
+ 		mem_funct3 : const_zero,
 
         reg_write : '1,
         wb_sel    : rvxi_types_pkg::WB_ALU
@@ -278,7 +278,7 @@ module rv32i_id_stage (
 
 
     assign decoded_store = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -310,7 +310,7 @@ module rv32i_id_stage (
 
 
     assign decoded_r_type = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -342,7 +342,7 @@ module rv32i_id_stage (
 
 
   	assign decoded_lui = '{
-   		  valid	  : if_id_i.valid,
+   		valid	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -350,14 +350,14 @@ module rv32i_id_stage (
 
         rs1 : const_zero,
         rs2 : const_zero,
-    	  rd  : if_id_i.instr[11:7],
+    	rd  : if_id_i.instr[11:7],
 
         uses_rs1 : '0,
         uses_rs2 : '0,
 
         rs1_data : const_zero,
         rs2_data : const_zero,
-    	  imm 	 : const_zero,
+    	imm 	 : const_zero,
 
         alu_a_sel : rvxi_types_pkg::ALU_A_RS1,
         alu_b_sel : rvxi_types_pkg::ALU_B_IMM,
@@ -374,7 +374,7 @@ module rv32i_id_stage (
 
 
     assign decoded_branch = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -406,7 +406,7 @@ module rv32i_id_stage (
 
 
   	assign decoded_jalr = '{ 
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -438,7 +438,7 @@ module rv32i_id_stage (
 
 
   	assign decoded_jal = '{ 
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -502,7 +502,7 @@ module rv32i_id_stage (
 
 
     assign decoded_i_alu_32 = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
@@ -534,7 +534,7 @@ module rv32i_id_stage (
 
 
     assign decoded_r_type_32 = '{
-   		  valid 	  : if_id_i.valid,
+   		valid 	  : if_id_i.valid,
         exception : if_id_i.exception,
 
         pc 	  : if_id_i.pc,
