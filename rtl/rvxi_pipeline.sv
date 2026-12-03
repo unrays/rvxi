@@ -552,7 +552,7 @@ module rvxi_pipeline #(
         id_ex_c1.rs1_data = id_ex_c1.uses_rs1
       					  ? regf_rd_data[id_ex_c1.rs1] : '0;
 
-        id_ex_c1.rs1_data = id_ex_c1.uses_rs2
+        id_ex_c1.rs2_data = id_ex_c1.uses_rs2
       					  ? regf_rd_data[id_ex_c1.rs2] : '0;
     end
   
