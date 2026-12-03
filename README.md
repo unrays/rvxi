@@ -98,7 +98,7 @@ RVXI uses a five-stage, in-order pipeline with a 32-bit datapath, 32 integer reg
     <img src="docs/diagrams/light/pipeline_light.svg" alt="Five-stage pipeline" width="680">
   </picture>
   <br>
-  <sub>RVXI - Pipeline overview</sub>
+  <sub>RVXI — Pipeline overview</sub>
   <br>
   <br>
 </p>
@@ -118,7 +118,6 @@ Exceptions currently halt the processor at write-back. CSR-based trap handling i
 
 <br>
 
-<br>
 
 ## Schematics
 
