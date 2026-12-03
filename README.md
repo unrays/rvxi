@@ -86,8 +86,9 @@ RVXI uses a five-stage, in-order pipeline with a 32-bit datapath, 32 integer reg
 <p align="center">
   <br>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/pipeline_dark.svg">
-    <img src="docs/diagrams/pipeline_light.svg" alt="Five-stage pipeline" width="680">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/dark/pipeline_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/light/pipeline_light.svg">
+    <img src="docs/diagrams/light/pipeline_light.svg" alt="Five-stage pipeline" width="680">
   </picture>
   <br>
   <br>
