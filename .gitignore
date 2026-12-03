@@ -1,0 +1,14 @@
+obj_dir/
+
+*.vcd
+*.fst
+*.vvp
+
+*.exe
+*.o
+*.a
+
+*.log
+
+.DS_Store
+Thumbs.db
