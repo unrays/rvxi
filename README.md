@@ -113,7 +113,7 @@ Dedicated units handle forwarding, load-use interlocks, branches, stalls, flushe
 The schematics below were generated from the RTL using [Yosys](https://yosyshq.net/yosys/) and [netlistsvg](https://github.com/nturley/netlistsvg).
 
 <details>
-<summary><b>Processor & pipeline</b></summary>
+<summary><b>Processor & pipeline</b> <sub>(7)</sub></summary>
 
 <br>
 
@@ -220,7 +220,7 @@ The schematics below were generated from the RTL using [Yosys](https://yosyshq.n
 </details>
 
 <details>
-<summary><b>Datapath</b></summary>
+<summary><b>Datapath</b> <sub>(2)</sub></summary>
 
 <br>
 
@@ -257,7 +257,7 @@ The schematics below were generated from the RTL using [Yosys](https://yosyshq.n
 </details>
 
 <details>
-<summary><b>Pipeline control</b></summary>
+<summary><b>Pipeline control</b> <sub>(6)</sub></summary>
 
 <br>
 
@@ -350,7 +350,7 @@ The schematics below were generated from the RTL using [Yosys](https://yosyshq.n
 </details>
 
 <details>
-<summary><b>Exception handling</b></summary>
+<summary><b>Exception handling</b> <sub>(2)</sub></summary>
 
 <br>
 
@@ -389,6 +389,7 @@ The schematics below were generated from the RTL using [Yosys](https://yosyshq.n
 All schematics are also available in [`docs/diagrams/`](docs/diagrams/).
 
 <br>
+
 
 
 
