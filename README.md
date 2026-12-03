@@ -10,20 +10,23 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/ISA-RV32I-FB016B?style=flat" alt="RV32I">
-  <img src="https://img.shields.io/badge/HDL-SystemVerilog-527DB5?style=flat" alt="SystemVerilog">
-  <img src="https://img.shields.io/badge/Version-1.0.0-369B78?style=flat" alt="Version 1.0.0">
+    <a href="https://github.com/unrays/rvxi/releases">
+    <img src="https://img.shields.io/github/v/release/unrays/rvxi?color=369B78&label=Release&style=flat" alt="Release">
+  </a>
+    <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/unrays/rvxi?style=flat&color=808080" alt="License">
+  </a>
+
 </p>
 
-
 <br>
+
 <p align="center">
-  <b>
-    <a href="#about">About</a> &emsp;
-    <a href="#architecture">Architecture</a> &emsp;
-    <a href="#schematics">Schematics</a> &emsp;
-    <a href="#getting-started">Getting started</a> &emsp;
-    <a href="#testing">Testing</a>
-  </b>
+  <a href="#about">About</a> &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="#schematics">Schematics</a> &nbsp;·&nbsp;
+  <a href="#getting-started">Getting started</a> &nbsp;·&nbsp;
+  <a href="#testing">Testing</a>
 </p>
 
 
@@ -77,6 +80,10 @@ et puis me voilà, vivant, oui, mais maintenant capable de vous livrer ce projet
 Ce n'est pas rien, c'est mon premier CPU, un VRAI CPU, pas implémenté avec n'importe quoi, implémenté en SystemVerilog. J'en suis très fier, ça a été très difficile, j'ai repoussé mes limites, j'ai tenu le coup et je suis certain que ça en valait le coup. Je serais ravi de vous parler de tout ce que j'ai appris, traversé ou même enduré… mais on reste QUAND MÊME DANS UN README de projet, donc écrivez-moi si vous voulez en savoir plus !
 
 -->
+
+
+
+
 <br>
 
 ## Architecture
