@@ -110,7 +110,7 @@ Dedicated units handle forwarding, load-use interlocks, branches, stalls, flushe
 
 ## Schematics
 
-The schematics below were generated from the RTL using [Yosys](https://yosyshq.net/yosys/) and [netlistsvg](https://github.com/nturley/netlistsvg).
+The following 17 schematics were generated directly from the RTL using [Yosys](https://yosyshq.net/yosys/) and [netlistsvg](https://github.com/nturley/netlistsvg).
 
 <details>
 <summary><b>Processor & pipeline</b> <sub>(7)</sub></summary>
@@ -420,3 +420,12 @@ For [EDA Playground](https://www.edaplayground.com/), use the [standalone RTL](s
 The suite includes [23 unit testbenches](tests/unit/) and [14 processor-level test cases](tests/integration/), covering the datapath, pipeline hazards, memory accesses, control flow and selected exceptions.
 
 These are directed functional tests, not an ISA compliance suite. The integration testbench may report a spurious timeout after `PASS` due to its termination logic.
+
+<br>
+
+---
+
+<p align="center">
+    <sub>Copyright © 2026 Félix-Olivier Dumas</sub>
+</p>
+
