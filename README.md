@@ -98,12 +98,24 @@ RVXI uses a five-stage, in-order pipeline with a 32-bit datapath, 32 integer reg
     <img src="docs/diagrams/light/pipeline_light.svg" alt="Five-stage pipeline" width="680">
   </picture>
   <br>
+  <sub>RVXI - Pipeline overview</sub>
+  <br>
   <br>
 </p>
 
+
+
 The RTL is organized into 25 modules and 2 packages, with parameterized registers, recursive multiplexers and packed structures connecting the pipeline stages.
 
+<!--
 Dedicated units handle forwarding, load-use interlocks, branches, stalls, flushes and exceptions. Exceptions currently halt the processor at write-back; CSR-based trap handling is not implemented.
+-->
+
+
+Dedicated units manage operand forwarding, load-use interlocks, branch resolution, pipeline stalls and flushes, as well as exception dispatch and resolution.
+
+Exceptions currently halt the processor at write-back. CSR-based trap handling is not implemented.
+
 <br>
 
 <br>
