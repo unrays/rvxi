@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="104" viewBox="0 0 680 104" role="img" aria-labelledby="title">
+<title id="title">RVXI five-stage pipeline: instruction fetch, decode, execute, memory access, write-back</title>
+<g font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+<rect x="8" y="16" width="120" height="72" rx="7" fill="#161b22" stroke="#30363d"/>
+<text x="68" y="45" font-size="17" font-weight="600" fill="#e6edf3">IF</text>
+<text x="68" y="65" font-size="12" fill="#8b949e">Fetch</text>
+<path d="M131 52 H141 m-4 -4 4 4 -4 4" fill="none" stroke="#8b949e" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="144" y="16" width="120" height="72" rx="7" fill="#161b22" stroke="#30363d"/>
+<text x="204" y="45" font-size="17" font-weight="600" fill="#e6edf3">ID</text>
+<text x="204" y="65" font-size="12" fill="#8b949e">Decode</text>
+<path d="M267 52 H277 m-4 -4 4 4 -4 4" fill="none" stroke="#8b949e" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="280" y="16" width="120" height="72" rx="7" fill="#161b22" stroke="#30363d"/>
+<text x="340" y="45" font-size="17" font-weight="600" fill="#e6edf3">EX</text>
+<text x="340" y="65" font-size="12" fill="#8b949e">Execute</text>
+<path d="M403 52 H413 m-4 -4 4 4 -4 4" fill="none" stroke="#8b949e" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="416" y="16" width="120" height="72" rx="7" fill="#161b22" stroke="#30363d"/>
+<text x="476" y="45" font-size="17" font-weight="600" fill="#e6edf3">MEM</text>
+<text x="476" y="65" font-size="12" fill="#8b949e">Memory</text>
+<path d="M539 52 H549 m-4 -4 4 4 -4 4" fill="none" stroke="#8b949e" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="552" y="16" width="120" height="72" rx="7" fill="#161b22" stroke="#30363d"/>
+<text x="612" y="45" font-size="17" font-weight="600" fill="#e6edf3">WB</text>
+<text x="612" y="65" font-size="12" fill="#8b949e">Write-back</text>
+</g>
+</svg>
