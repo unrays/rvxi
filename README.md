@@ -10,16 +10,9 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/ISA-RV32I-FB016B?style=flat" alt="RV32I">
-
-  <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/unrays/rvxi?style=flat&color=8254D1" alt="License">
-  </a>
-  <a href="https://github.com/unrays/rvxi/releases">
-    <img src="https://img.shields.io/github/v/release/unrays/rvxi?color=D18B47&label=Release&style=flat" alt="Release">
-  </a>
-    
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/unrays/rvxi?style=flat&color=8254D1" alt="License"></a>
+  <a href="https://github.com/unrays/rvxi/releases"><img src="https://img.shields.io/github/v/release/unrays/rvxi?color=D18B47&label=Release&style=flat" alt="Release"></a>  
 </p>
-
 <br>
 
 <p align="center">
